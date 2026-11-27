@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="WAYWARD_TOGGLE" header="WAYWARD" category="ADDONS">
+		Wayward_Toggle()
+	</Binding>
+</Bindings>
