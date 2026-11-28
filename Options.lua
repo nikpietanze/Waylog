@@ -105,7 +105,7 @@ ns.OnLoad(function()
 	button("Import waypoints", "Import", function()
 		if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
 		ns.OpenImport()
-	end, "Paste a list of /way lines, from a guide or a friend. Same as /ww import.")
+	end, "Paste a Wayward string or a list of /way lines, from a guide or a friend. Same as /ww import.")
 
 	Settings.RegisterAddOnCategory(category)
 end)

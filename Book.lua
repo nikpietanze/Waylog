@@ -320,7 +320,7 @@ function ns.Capture(point, source)
 			entry.seen = now
 			entry.count = (entry.count or 1) + 1
 		end
-		if point.title then entry.title = point.title end
+		if point.title and not (point.fillOnly and entry.title) then entry.title = point.title end
 		if (RANK[source] or 0) > (RANK[entry.source] or 0) then
 			entry.source = source
 			entry.via = point.via
@@ -360,7 +360,9 @@ function ns.SaveToBook(point, source)
 	local queued = inboxKey and db.inbox[inboxKey]
 	local entry = bookKey and db.book[bookKey]
 	if entry then
-		if point.title and (point ~= queued or not entry.title) then entry.title = point.title end
+		if point.title and (point ~= queued or not entry.title) and not (point.fillOnly and entry.title) then
+			entry.title = point.title
+		end
 	else
 		entry = queued or newEntry(point, source)
 		entry.key = entry.key or ns.Key(point.map, point.x, point.y)
@@ -391,7 +393,7 @@ local function saveWithUndo(points, source, after)
 			book = bookKey and snapshot(db.book[bookKey]),
 		}
 		local entry = ns.SaveToBook(point, source)
-		if after then after(entry) end
+		if after then after(entry, point) end
 		before.savedKey = entry.key
 		undo[#undo + 1] = before
 		saved[#saved + 1] = entry
@@ -858,14 +860,135 @@ end
 
 local COMMANDS = { way = true, tway = true, ww = true, wayward = true }
 
+-- Wayward strings: "!WW1!" and base64 text holding every field of a list of
+-- waypoints (name, note, tags, icon), so a book can be backed up or shared
+-- whole. /way lines only carry the spot and the name.
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_INDEX = {}
+for i = 1, 64 do B64_INDEX[B64:sub(i, i)] = i - 1 end
+
+local function encode64(data)
+	local out = {}
+	for i = 1, #data, 3 do
+		local a, b, c = data:byte(i, i + 2)
+		local n = a * 65536 + (b or 0) * 256 + (c or 0)
+		local d1, d2 = math.floor(n / 262144) % 64, math.floor(n / 4096) % 64
+		local d3, d4 = math.floor(n / 64) % 64, n % 64
+		out[#out + 1] = B64:sub(d1 + 1, d1 + 1) .. B64:sub(d2 + 1, d2 + 1)
+			.. (b and B64:sub(d3 + 1, d3 + 1) or "=") .. (c and B64:sub(d4 + 1, d4 + 1) or "=")
+	end
+	return table.concat(out)
+end
+
+local function decode64(text)
+	if #text == 0 or #text % 4 ~= 0 then return nil end
+	local out = {}
+	for i = 1, #text, 4 do
+		local n, pad = 0, 0
+		for j = i, i + 3 do
+			local ch = text:sub(j, j)
+			local v = B64_INDEX[ch]
+			if ch == "=" then
+				v, pad = 0, pad + 1
+			elseif not v or pad > 0 then
+				return nil
+			end
+			n = n * 64 + v
+		end
+		local a, b, c = math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256
+		out[#out + 1] = string.char(a) .. (pad < 2 and string.char(b) or "") .. (pad < 1 and string.char(c) or "")
+	end
+	return table.concat(out)
+end
+
+local function escape(text)
+	return ((text or ""):gsub("[%%\t\n]", function(ch) return ("%%%02X"):format(ch:byte()) end))
+end
+
+local function unescape(text)
+	text = text:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+	return text ~= "" and text or nil
+end
+
+local WAYWARD_VERSION = 1
+
+-- Entries as one Wayward string.
+function ns.ExportString(entries)
+	local rows = { "Wayward\t" .. WAYWARD_VERSION }
+	for _, entry in ipairs(entries) do
+		rows[#rows + 1] = table.concat({
+			entry.map,
+			math.floor(entry.x * 10000 + 0.5),
+			math.floor(entry.y * 10000 + 0.5),
+			escape(entry.title),
+			escape(entry.note),
+			escape(ns.TagText(entry)),
+			escape(entry.icon),
+		}, "\t")
+	end
+	return "!WW" .. WAYWARD_VERSION .. "!" .. encode64(table.concat(rows, "\n"))
+end
+
+-- The points in a Wayward string, or nil and why not.
+function ns.ReadWaywardString(version, data)
+	if version ~= WAYWARD_VERSION then
+		return nil, "Made by a newer Wayward. Update Wayward to import it."
+	end
+	local text = decode64(data or "")
+	if not text or not text:find("^Wayward\t") then
+		return nil, "Not a complete Wayward string. Copy all of it, from !WW to the end."
+	end
+	local points = {}
+	local first = true
+	for row in (text .. "\n"):gmatch("([^\n]*)\n") do
+		if first then
+			first = false
+		elseif row ~= "" then
+			local f = {}
+			for field in (row .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = field end
+			local map, x, y = tonumber(f[1]), tonumber(f[2]), tonumber(f[3])
+			if map and x and y and x >= 0 and x <= 10000 and y >= 0 and y <= 10000 then
+				local icon = unescape(f[7] or "")
+				points[#points + 1] = {
+					map = map,
+					x = x / 10000,
+					y = y / 10000,
+					zone = ns.ZoneName(map),
+					title = unescape(f[4] or ""),
+					note = unescape(f[5] or ""),
+					tags = ns.ParseTags(unescape(f[6] or "")),
+					icon = ICON[icon] and icon or nil,
+					fillOnly = true,
+				}
+			end
+		end
+	end
+	return points
+end
+
+-- Fills in what an imported Wayward point carries, without overwriting.
+local function fillFrom(entry, point)
+	if point.note and not entry.note then entry.note = point.note end
+	if point.icon and not entry.icon then entry.icon = point.icon end
+	if point.tags and #point.tags > 0 then addTags(entry, point.tags) end
+end
+
 -- Splits pasted text into the /way inputs it holds: one per /way command,
--- or the whole line when it has none. Returns { line, text } pairs.
+-- or the whole line when it has none, plus any Wayward strings. Returns
+-- { line, text } pairs, or { line, wayward, version } for Wayward strings.
 function ns.SplitWayLines(text)
 	local out = {}
 	local n = 0
 	for line in ((text or "") .. "\n"):gmatch("([^\n]*)\n") do
 		n = n + 1
 		line = strtrim((line:gsub("\r", "")))
+		local strings
+		line, strings = line:gsub("!WW(%d+)!([%w%+/=]*)", function(version, data)
+			out[#out + 1] = { line = n, wayward = data, version = tonumber(version) }
+			return " "
+		end)
+		line = strtrim(line)
 		if line ~= "" and not line:find("^%-%-") and not line:find("^//") then
 			local starts = {}
 			for start, command, after in line:gmatch("()/(%a+)()") do
@@ -873,8 +996,10 @@ function ns.SplitWayLines(text)
 					starts[#starts + 1] = { start = start, after = after }
 				end
 			end
+			-- Words around a Wayward string ("here's my book: ...") aren't
+			-- a waypoint; a /way command next to one still is.
 			if #starts == 0 then
-				out[#out + 1] = { line = n, text = line }
+				if strings == 0 then out[#out + 1] = { line = n, text = line } end
 			else
 				for i, s in ipairs(starts) do
 					local stop = starts[i + 1] and starts[i + 1].start - 1 or #line
@@ -887,10 +1012,12 @@ function ns.SplitWayLines(text)
 	return out
 end
 
--- Imports pasted /way lines into the inbox, or the book when opts.book is
--- set (with opts.tags added). A line without a zone uses the zone of the
--- line above it. Returns { added, updated, failed = { { line, text, reason } } }
--- and pushes one undo.
+-- Imports pasted /way lines and Wayward strings into the inbox, or the book
+-- when opts.book is set (with opts.tags added). A /way line without a zone
+-- uses the zone of the line above it. Notes, tags and icons from a Wayward
+-- string fill in what an entry doesn't have; they never overwrite.
+-- Returns { added, updated, failed = { { line, text, reason } } } and
+-- pushes one undo.
 function ns.Import(text, opts)
 	opts = opts or {}
 	local db = ns.db
@@ -898,8 +1025,15 @@ function ns.Import(text, opts)
 	local points = {}
 	local lastMap
 	for _, part in ipairs(ns.SplitWayLines(text)) do
-		local parsed = ns.Parse(part.text, lastMap)
-		if parsed.kind == "point" then
+		local parsed = part.wayward and { kind = "wayward" } or ns.Parse(part.text, lastMap)
+		if parsed.kind == "wayward" then
+			local list, reason = ns.ReadWaywardString(part.version, part.wayward)
+			if list then
+				for _, point in ipairs(list) do points[#points + 1] = point end
+			else
+				result.failed[#result.failed + 1] = { line = part.line, text = "!WW" .. part.version .. "!...", reason = reason }
+			end
+		elseif parsed.kind == "point" then
 			if parsed.zoneGiven then lastMap = parsed.map end
 			points[#points + 1] = parsed
 		else
@@ -910,7 +1044,10 @@ function ns.Import(text, opts)
 
 	if opts.book then
 		local tags = ns.ParseTags(opts.tags)
-		local _, undo = saveWithUndo(points, "import", function(entry) addTags(entry, tags) end)
+		local _, undo = saveWithUndo(points, "import", function(entry, point)
+			fillFrom(entry, point)
+			addTags(entry, tags)
+		end)
 		for _, u in ipairs(undo) do
 			if u.bookKey then result.updated = result.updated + 1 else result.added = result.added + 1 end
 		end
@@ -924,7 +1061,8 @@ function ns.Import(text, opts)
 		for key, when in pairs(db.dismissed) do dismissed[key] = when end
 		for key, entry in pairs(db.book) do book[key] = { entry, entry.count, entry.seen } end
 		for _, point in ipairs(points) do
-			local status = ns.Capture(point, "import")
+			local status, entry = ns.Capture(point, "import")
+			if status == "new" or status == "updated" or status == "known" then fillFrom(entry, point) end
 			if status == "new" then
 				result.added = result.added + 1
 			elseif status then

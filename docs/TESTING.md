@@ -89,10 +89,13 @@ Wayward's logic is covered by the fake-client tests in `tests/`, but TomTom's ca
 
 | Check | Expected result |
 |---|---|
-| Open | Gear → Import, `/ww import` or Options → Import open the dialog with the cursor in the text box. |
+| Open | Gear → Import..., `/ww import` or Options → Import open the dialog with the cursor in the text box. |
 | Paste | Pasting a Wowhead-style list (some lines with `/way #1429 ...`, some with just `/way 40 50 ...`) imports them all; zone-less lines use the zone of the line above. A bad line is reported with its line number in the dialog and in chat, and the dialog stays open. |
 | To book | Ticking "Save straight to my book" and typing tags imports into the Book tab with those tags. |
-| Export | Gear → Export (or right-click a selection → Export, or `/ww export`) shows the `/way` lines selected; Ctrl-C copies them. Pasting them into TomTom's `/ttpaste` sets them all. |
+| Export | Gear → Export N shown, gear → Export whole book, right-click a selection → Export, or `/ww export` shows a selected `!WW1!...` string; Ctrl-C copies it. Ticking "As /way lines" switches to `/way` lines; pasting those into TomTom's `/ttpaste` sets them all. |
+| Big book | Export a book of a few hundred waypoints: the string appears at once, the box scrolls, and Ctrl-C copies all of it. Pasting it back into Import doesn't freeze the client. |
+| Round trip | Export a Wayward string on one character (or machine), import it on another: names, notes, tags and icons come back. Pasting it ticks "Save straight to my book" by itself. Importing over your own book keeps your names and notes and adds the tags. |
+| Bad string | Paste half a string: the dialog says to copy all of it, from `!WW` to the end. |
 | Route | Gear → Set N as TomTom route sets every shown waypoint in TomTom, and the arrow points at the nearest. More than 10 asks first. Without TomTom it explains why it can't. |
 
 ## World map

@@ -930,9 +930,15 @@ local function showMoreMenu(owner)
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		local list, isSelection = targetList()
 		local which = isSelection and "selected" or "shown"
-		root:CreateButton("Import /way lines...", function() ns.OpenImport() end)
+		root:CreateButton("Import...", function() ns.OpenImport() end)
 		local export = root:CreateButton(("Export %d %s..."):format(#list, which), function() ns.OpenExport(list) end)
 		export:SetEnabled(#list > 0)
+		local book = {}
+		for _, entry in pairs(ns.db.book) do book[#book + 1] = entry end
+		local exportBook = root:CreateButton(("Export whole book (%d)..."):format(#book), function()
+			ns.OpenExport(book)
+		end)
+		exportBook:SetEnabled(#book > 0)
 		local routeItem = root:CreateButton(("Set %d %s as TomTom route"):format(#list, which), function()
 			route(list)
 		end)

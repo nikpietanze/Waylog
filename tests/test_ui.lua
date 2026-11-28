@@ -694,14 +694,22 @@ test("more menu: import, export, route, undo", function()
 	menu:find("Export 1 shown...").a()
 	local share = _G.WaywardShare
 	assert(share:IsShown())
-	local box
+	local box, asLines
 	for _, f in ipairs(W.created) do
 		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
+		if f.template == "UICheckButtonTemplate" and f._scripts.OnClick and f:IsShown() then asLines = f end
 	end
+	assert(box:GetText():find("^!WW1!"), "a Wayward string by default")
+	asLines:SetChecked(true)
+	asLines:Click()
 	eq(box:GetText(), "/way Elwynn Forest 42.1 65.3 Goldshire inn")
+	asLines:SetChecked(false)
+	asLines:Click()
+	local exported = box:GetText()
 	share:Hide()
+	assert(menu:find("Export whole book (0)...").sub.enabled == false)
 
-	menu:find("Import /way lines...").a()
+	menu:find("Import...").a()
 	assert(share:IsShown())
 	box:SetText("/way Westfall 56 47 Sentinel Hill\n/way 40 40 Mill\nnonsense")
 	buttonsByText(W)("Import"):Click()
@@ -714,13 +722,43 @@ test("more menu: import, export, route, undo", function()
 	eq(count(W.db.inbox), 1)
 end)
 
+test("pasting a Wayward string ticks Save straight to my book", function()
+	local W = fresh()
+	local text = W.ns.ExportString({ { map = 1436, x = 0.5, y = 0.5, key = "k", title = "Hill", icon = "rare" } })
+	W.ns.OpenImport()
+	local box, check
+	for _, f in ipairs(W.created) do
+		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
+		if f.template == "UICheckButtonTemplate" and f:IsShown() then check = f end
+	end
+	assert(not check:GetChecked())
+	box._text = text
+	box._scripts.OnTextChanged(box, true)
+	box._scripts.OnTextChanged(box, true) -- A paste fires it more than once.
+	frameTick(W)
+	assert(check:GetChecked(), "ticked for a Wayward string")
+	buttonsByText(W)("Import"):Click()
+	eq(W.db.book[W.ns.Key(1436, 0.5, 0.5)].icon, "rare")
+
+	-- Unticked by hand, it stays unticked.
+	W.ns.OpenImport()
+	check:SetChecked(true)
+	check:Click()
+	check:SetChecked(false)
+	check:Click()
+	box._text = text
+	box._scripts.OnTextChanged(box, true)
+	frameTick(W)
+	assert(not check:GetChecked())
+end)
+
 test("import straight to the book with tags", function()
 	local W = fresh()
 	W.ns.OpenImport()
 	local box, check, tags
 	for _, f in ipairs(W.created) do
 		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
-		if f.template == "UICheckButtonTemplate" then check = f end
+		if f.template == "UICheckButtonTemplate" and f:IsShown() then check = f end
 		if f.template == "InputBoxTemplate" and f._parent == _G.WaywardShare.Inset then tags = f end
 	end
 	box:SetText("/way Westfall 56 47 Sentinel Hill /way 40 40 Mill")

@@ -19,7 +19,7 @@ Waypoint books make you enter a spot by hand, even though you probably typed a `
 - **Search and filters for big lists.** Search matches every word, anywhere, and understands `tag:`, `zone:`, `from:`, `note:`, `icon:`, `near` (within 500 yards) or `near:200`, `-word` and `"phrases"`. Enter sets the top result. The filter menu narrows by zone (including the zone you're in), source, when it was set, character, tag and icon. Filters in use show as chips under the search box, each removable with a click.
 - **Distances and sorting.** Each row shows how far away it is. Sort by last set, name, nearest or most used, grouped by zone or not. Nearest re-sorts as you walk.
 - **Select several.** Ctrl-click to select rows, Shift-click to select a range. Footer buttons and the right-click menu then act on the selection: save, dismiss, tag, set an icon, delete, export or route.
-- **Import and export.** Paste a list of `/way` lines from a guide, a Wowhead comment or a friend, into the inbox or straight into your book with tags. Lines without a zone use the zone above them. Export copies waypoints as `/way` lines that TomTom's `/ttpaste` and Wayward's import both read.
+- **Import and export.** Export your whole book, the rows shown or a selection as a Wayward string (`!WW1!...`) that keeps names, notes, tags and icons, for backing up or sharing with a friend, or as `/way` lines for TomTom's `/ttpaste`. Import reads both: paste a Wayward string, or `/way` lines from a guide or a Wowhead comment, into the inbox or straight into your book with tags. `/way` lines without a zone use the zone above them. Importing never overwrites a name, note or icon you already have; it fills in what's missing and adds tags.
 - **TomTom routes.** Set everything shown (or selected) as TomTom waypoints at once. TomTom's arrow points at the nearest.
 - **`/ww` works like `/way`.** It takes the same input (`/ww Elwynn Forest 42.1 65.3 Goldshire inn`) and saves the waypoint straight to your book, pointing your arrow at it too.
 - **Native look.** The window uses the client's own frame, tabs, scroll list, search box, filter dropdown and right-click menus, so it picks up Forever's art.
@@ -59,8 +59,8 @@ When TomTom restores its saved waypoints at login, new ones are imported quietly
 | `/ww [zone] x y [title]` | Set a waypoint like `/way` and save it to your book |
 | `/ww here [title]` | Save where you're standing |
 | `/ww inbox` / `/ww book` | Open a tab |
-| `/ww import` | Paste a list of `/way` lines |
-| `/ww export` | Copy your whole book as `/way` lines |
+| `/ww import` | Paste a Wayward string or a list of `/way` lines |
+| `/ww export` | Copy your whole book as a Wayward string (or `/way` lines) |
 | `/ww undo` | Undo the last dismiss, delete, save, tag or import |
 | `/ww list`, `local`, `arrow`, `block`, `reset` | Passed on to TomTom's `/way` |
 | `/ww options` | Open the options |

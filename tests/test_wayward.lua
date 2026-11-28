@@ -978,6 +978,97 @@ test("export writes /way lines by zone and name, and they import back", function
 	eq(W2.ns.Import(text, { book = true }).added, 3)
 end)
 
+test("a Wayward string carries names, notes, tags and icons", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.ns.SlashCommand("Elwynn 42.1 65.3 Goldshire inn")
+	W.ns.SlashCommand("Westfall 56.04 47.11 Sentinel Hill")
+	W.ns.SlashCommand("Duskwood 73 44")
+	local inn = W.db.book[W.ns.Key(1429, 0.421, 0.653)]
+	W.ns.UpdateEntry(inn, { title = "Lion's Pride Inn 100% \"stew\"", note = "Tabs\there,\nnew line, é ✓",
+		tags = "food, rest", icon = "inn" })
+	local list = {}
+	for _, entry in pairs(W.db.book) do list[#list + 1] = entry end
+	local text = W.ns.ExportString(list)
+	assert(text:find("^!WW1![%w%+/=]+$"), text)
+
+	local W2 = fresh({ tomtom = true })
+	settle(W2)
+	local r = W2.ns.Import("Here's my book: " .. text .. " enjoy", { book = true })
+	eq(r.added, 3)
+	eq(#r.failed, 0)
+	local got = W2.db.book[W2.ns.Key(1429, 0.421, 0.653)]
+	eq(got.title, "Lion's Pride Inn 100% \"stew\"")
+	eq(got.note, "Tabs\there,\nnew line, é ✓")
+	eq(W2.ns.TagText(got), "food, rest")
+	eq(got.icon, "inn")
+	eq(got.zone, "Elwynn Forest")
+	eq(got.source, "import")
+	local hill = W2.db.book[W2.ns.Key(1436, 0.5604, 0.4711)]
+	near(hill.x, 0.5604)
+	eq(W2.db.book[W2.ns.Key(1431, 0.73, 0.44)].title, nil)
+end)
+
+test("every length of Wayward string survives the trip", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	for n = 1, 5 do
+		local entry = { map = 1429, x = 0.5, y = 0.5, title = ("x"):rep(n), key = "k" }
+		local points = W.ns.ReadWaywardString(1, W.ns.ExportString({ entry }):match("^!WW1!(.*)$"))
+		eq(points[1].title, entry.title)
+	end
+end)
+
+test("importing a Wayward string fills in, never overwrites", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.ns.SlashCommand("Elwynn 42.1 65.3 Goldshire inn")
+	local mine = only(W.db.book)
+	W.ns.UpdateEntry(mine, { title = "My name", note = "My note", tags = "mine", icon = "star" })
+	local theirs = { map = 1429, x = 0.421, y = 0.653, key = "k", title = "Their name", note = "Their note",
+		tags = { "theirs" }, icon = "skull" }
+	local r = W.ns.Import(W.ns.ExportString({ theirs }), { book = true })
+	eq(r.updated, 1)
+	eq(mine.title, "My name")
+	eq(mine.note, "My note")
+	eq(mine.icon, "star")
+	eq(W.ns.TagText(mine), "mine, theirs")
+	W.ns.Undo()
+	eq(W.ns.TagText(mine), "mine")
+
+	-- Into the inbox, a new waypoint keeps everything; saving it keeps it too.
+	local r2 = W.ns.Import(W.ns.ExportString({ { map = 1436, x = 0.5, y = 0.5, key = "k", title = "Hill",
+		note = "Note", tags = { "a" }, icon = "rare" } }))
+	eq(r2.added, 1)
+	local entry = only(W.db.inbox)
+	eq(entry.note, "Note")
+	eq(entry.icon, "rare")
+	W.ns.SaveToBook(entry)
+	eq(W.db.book[entry.key].icon, "rare")
+end)
+
+test("broken, newer and mixed pastes", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	local good = W.ns.ExportString({ { map = 1429, x = 0.1, y = 0.1, key = "k", title = "A" } })
+	local r = W.ns.Import(table.concat({
+		good:sub(1, #good - 3), -- Cut short.
+		"!WW9!AAAA",
+		"!WW1!$$$$",
+		good,
+		"/way Westfall 56 47 Hill",
+	}, "\n"))
+	eq(r.added, 2)
+	eq(#r.failed, 3)
+	eq(r.failed[1].line, 1)
+	assert(r.failed[1].reason:find("Copy all of it"), r.failed[1].reason)
+	assert(r.failed[2].reason:find("newer Wayward"))
+	eq(r.failed[3].line, 3)
+	-- An icon this version doesn't know is dropped, not kept.
+	local odd = W.ns.ExportString({ { map = 1429, x = 0.3, y = 0.3, key = "k", icon = "dragon" } })
+	eq(W.ns.ReadWaywardString(1, odd:match("^!WW1!(.*)$"))[1].icon, nil)
+end)
+
 test("/ww export and import open the dialog", function()
 	local W = fresh()
 	local opened

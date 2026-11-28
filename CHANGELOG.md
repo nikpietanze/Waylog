@@ -5,7 +5,8 @@
 - Book waypoints show as pins on the world map, on their zone and its continent. Click to set, Shift-click to link, right-click to edit, open in Wayward or delete. The inbox can show there too, and a Wayward button sits under the map's own buttons (right-click it to choose what shows).
 - Every row shows how far away it is. A new **Sort by** menu: last set or saved, name, nearest (re-sorts as you walk) and most used. Zone groups show their nearest distance and, sorted by nearest, come nearest first.
 - Undo instead of "are you sure?" popups. Dismiss, delete, save, **Save all**, **Dismiss all**, tags, icons and imports happen at once, with an Undo button in the footer, an Undo item in the new gear menu and `/ww undo`.
-- Import a pasted list of `/way` lines into the inbox or the book (with tags). Lines without a zone use the zone above them; lines that don't parse are listed with the reason. Export copies the shown, selected or whole book (`/ww export`) as `/way` lines.
+- Export the shown rows, a selection or the whole book (gear menu or `/ww export`) as a Wayward string that keeps names, notes, tags and icons, or as `/way` lines for TomTom's `/ttpaste`.
+- Import a Wayward string or a pasted list of `/way` lines into the inbox or the book (with tags). `/way` lines without a zone use the zone above them; anything that doesn't parse is listed with the reason. Importing fills in missing notes and icons and adds tags, but never overwrites what you have. Pasting a Wayward string ticks "Save straight to my book".
 - Select several rows with Ctrl-click and Shift-click, then save, dismiss, tag, set an icon, delete, export or route them together.
 - Search understands `tag:` (or `#tag`), `zone:`, `from:`, `note:`, `icon:`, `near` / `near:200`, `-word` and `"phrases"`, with a hint tooltip. Enter sets the top result.
 - Filters in use show as chips under the search box; click one to remove it.
