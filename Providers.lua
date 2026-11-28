@@ -182,6 +182,7 @@ ns.OnLoad(function()
 end)
 
 ns.OnLogin(function()
+	ns.PruneInbox()
 	hookWayCommands()
 	C_Timer.After(3, function() hookWayCommands(true) end)
 	C_Timer.After(QUIET_SECONDS, ns.EndQuiet)
@@ -203,10 +204,14 @@ function ns.ProviderName()
 	return "Blizzard map pin"
 end
 
+local function hasTomTom()
+	return type(TomTom) == "table" and type(TomTom.AddWaypoint) == "function"
+end
+
 -- Sets a waypoint to an entry. Returns true, or false and a reason.
 function ns.Go(entry)
 	ignorePinsUntil = GetTime() + OWN_PIN_SECONDS
-	if type(TomTom) == "table" and type(TomTom.AddWaypoint) == "function" then
+	if hasTomTom() then
 		local ok = pcall(TomTom.AddWaypoint, TomTom, entry.map, entry.x, entry.y, {
 			title = entry.title or ns.Describe(entry),
 			from = "Wayward",
@@ -244,4 +249,26 @@ function ns.LinkInChat(entry)
 	elseif ChatFrame_OpenChat then
 		ChatFrame_OpenChat(text)
 	end
+end
+
+-- Sets a waypoint to every entry, for TomTom to lead you through: its arrow
+-- points at the closest one, and at the next closest when you arrive.
+-- Returns how many were set, or 0 and a reason.
+ns.ROUTE_LIMIT = 100
+function ns.SetRoute(entries)
+	if #entries == 0 then return 0, "Nothing to set." end
+	if not hasTomTom() then
+		return 0, "Setting several waypoints at once needs TomTom. Blizzard's map holds one pin."
+	end
+	if #entries > ns.ROUTE_LIMIT then
+		return 0, ("That's more than %d waypoints. Filter the list down first."):format(ns.ROUTE_LIMIT)
+	end
+	local n = 0
+	for _, entry in ipairs(entries) do
+		if ns.Go(entry) then n = n + 1 end
+	end
+	if type(TomTom.SetClosestWaypoint) == "function" then
+		pcall(TomTom.SetClosestWaypoint, TomTom)
+	end
+	return n
 end

@@ -16,14 +16,20 @@ local DEFAULTS = {
 	catchPins = true,
 	catchAddons = false,
 	skipSaved = true, -- Don't queue a waypoint that is already in the book.
+	mergeNearby = true, -- A waypoint a few yards from a known one counts as the same spot.
 	inboxLimit = 300,
+	inboxMaxDays = 0, -- Clear inbox waypoints not set again in this many days. 0 keeps them.
 	announce = false, -- Print a chat line for each new inbox waypoint.
 	-- /ww
 	wwSetsWaypoint = true,
+	-- World map
+	mapPins = true, -- Show the book on the world map.
+	mapInboxPins = false, -- Show the inbox on the world map.
+	mapButton = true, -- A Wayward button on the world map.
 	-- Window
 	tooltips = true,
 	tab = "inbox",
-	filters = {}, -- Per tab: zone, sources, age, character, tag, grouping.
+	filters = {}, -- Per tab: zone, sources, age, character, tag, icon, sort, grouping.
 	collapsed = {}, -- Zone name -> true for collapsed groups in the book.
 	window = nil, -- Saved position.
 	unseen = 0, -- Inbox waypoints caught since the inbox was last viewed.
@@ -63,8 +69,8 @@ function ns.Migrate(db)
 	return db
 end
 
--- Something in the inbox or book changed. The window redraws once per frame
--- at most, however many changes arrive.
+-- Something in the inbox or book changed. The window and the world map
+-- redraw once per frame at most, however many changes arrive.
 local changePending
 function ns.Changed()
 	if changePending then return end
@@ -72,6 +78,7 @@ function ns.Changed()
 	C_Timer.After(0, function()
 		changePending = false
 		if ns.Refresh then ns.Refresh() end
+		if ns.RefreshMap then ns.RefreshMap() end
 	end)
 end
 
@@ -131,6 +138,9 @@ local function printHelp()
 	print("  /ww [zone] x y [title] - set a waypoint like /way and save it to your book")
 	print("  /ww here [title] - save where you're standing")
 	print("  /ww inbox | book - open a tab")
+	print("  /ww import - paste a list of /way lines")
+	print("  /ww export - copy your book as /way lines")
+	print("  /ww undo - undo the last dismiss, delete, save or import")
 	print("  /ww options | status | help")
 end
 
@@ -176,6 +186,19 @@ function ns.SlashCommand(input)
 		printStatus()
 	elseif word == "help" then
 		printHelp()
+	elseif word == "undo" then
+		local label = ns.Undo()
+		ns.Print(label and ("Undone: %s."):format(label) or "Nothing to undo.")
+	elseif word == "import" then
+		ns.OpenImport()
+	elseif word == "export" then
+		local list = {}
+		for _, entry in pairs(ns.db.book) do list[#list + 1] = entry end
+		if #list == 0 then
+			ns.Print("Your book is empty.")
+		else
+			ns.OpenExport(list)
+		end
 	elseif word == "here" then
 		local point = ns.PlayerPoint()
 		if not point then

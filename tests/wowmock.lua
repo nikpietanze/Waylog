@@ -37,6 +37,29 @@ M.MAPS = {
 	[947] = { name = "Azeroth", mapType = 1 },
 }
 
+-- Fake world geometry: every continent is a million yards across, and each
+-- zone is a 3000-yard square on its continent, placed by its map ID.
+M.CONTINENT_YARDS = 1000000
+M.ZONE_YARDS = 3000
+
+local function continentOf(id)
+	local m = M.MAPS[id]
+	while m and m.mapType > 2 do
+		id = m.parentMapID
+		m = M.MAPS[id]
+	end
+	return m and m.mapType == 2 and id or nil
+end
+
+-- A zone's rectangle on its continent, in yards: left, top, size.
+local function zoneRect(id)
+	local m = M.MAPS[id]
+	if not m then return nil end
+	if m.mapType == 2 then return 0, 0, M.CONTINENT_YARDS end
+	return (id % 100) * 10000, 5000, M.ZONE_YARDS
+end
+M.continentOf, M.zoneRect = continentOf, zoneRect
+
 local function tocDeclares(root, file)
 	for line in io.lines(root .. "/Wayward.toc") do
 		if line:gsub("\r", "") == file then return true end
@@ -99,7 +122,27 @@ function M.install(root, savedDB, opts)
 			W.timers[#W.timers + 1] = timer
 			return timer
 		end,
+		NewTicker = function(seconds, fn)
+			local ticker = { cancelled = false }
+			local function schedule()
+				W.timers[#W.timers + 1] = {
+					at = W.clock + seconds,
+					fn = function()
+						if ticker.cancelled then return end
+						fn(ticker)
+						schedule()
+					end,
+				}
+			end
+			ticker.Cancel = function() ticker.cancelled = true end
+			ticker.IsCancelled = function() return ticker.cancelled end
+			schedule()
+			return ticker
+		end,
 	}
+	_G.CreateVector2D = function(x, y)
+		return { x = x, y = y, GetXY = function(self) return self.x, self.y end }
+	end
 
 	_G.CreateFrame = function()
 		local f = { events = {}, scripts = {} }
@@ -125,6 +168,18 @@ function M.install(root, savedDB, opts)
 		SetUserWaypoint = function(point)
 			W.userWaypoint = point
 			W.fire("USER_WAYPOINT_UPDATED")
+		end,
+		GetWorldPosFromMapPos = function(map, pos)
+			local continent = continentOf(map)
+			local left, top, yards = zoneRect(map)
+			if not continent or W.noWorld then return nil end
+			return continent, _G.CreateVector2D(left + pos.x * yards, top + pos.y * yards)
+		end,
+		GetMapRectOnMap = function(map, top)
+			if map == top or continentOf(map) ~= top then return nil end
+			local left, y, yards = zoneRect(map)
+			local c = M.CONTINENT_YARDS
+			return left / c, (left + yards) / c, y / c, (y + yards) / c
 		end,
 		HasUserWaypoint = function() return W.userWaypoint ~= nil end,
 		GetUserWaypoint = function() return W.userWaypoint end,

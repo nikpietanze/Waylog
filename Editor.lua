@@ -1,10 +1,13 @@
 -- A small dialog for naming a saved waypoint and giving it a note and tags.
 local _, ns = ...
 
+local ICON_SIZE, ICON_GAP, ICONS_PER_ROW = 22, 4, 9
+
 local editor, place
 local fields = {}
 local order = { "title", "note", "tags" }
-local editing
+local iconButtons = {}
+local editing, pickedIcon
 
 local function save()
 	if editing then
@@ -12,9 +15,49 @@ local function save()
 			title = fields.title:GetText(),
 			note = fields.note:GetText(),
 			tags = fields.tags:GetText(),
+			icon = pickedIcon or "",
 		})
 	end
 	editor:Hide()
+end
+
+local function showPicked()
+	for _, button in ipairs(iconButtons) do
+		button.selected:SetShown(button.key == pickedIcon)
+	end
+end
+
+local function iconButton(i, icon)
+	local button = CreateFrame("Button", nil, editor.Inset)
+	button:SetSize(ICON_SIZE, ICON_SIZE)
+	local row, col = math.floor((i - 1) / ICONS_PER_ROW), (i - 1) % ICONS_PER_ROW
+	button:SetPoint("TOPLEFT", 20 + col * (ICON_SIZE + ICON_GAP), -182 - row * (ICON_SIZE + ICON_GAP))
+	button.selected = button:CreateTexture(nil, "BACKGROUND")
+	button.selected:SetPoint("TOPLEFT", -2, 2)
+	button.selected:SetPoint("BOTTOMRIGHT", 2, -2)
+	button.selected:SetColorTexture(1, 0.82, 0, 0.6)
+	button.icon = button:CreateTexture(nil, "ARTWORK")
+	button.icon:SetAllPoints()
+	if icon then
+		button.icon:SetTexture(icon.file)
+	else
+		ns.SetIconTexture(button.icon, "common-icon-redx", [[Interface\Buttons\UI-StopButton]])
+	end
+	button.highlight = button:CreateTexture(nil, "HIGHLIGHT")
+	button.highlight:SetAllPoints()
+	button.highlight:SetColorTexture(1, 1, 1, 0.2)
+	button.key = icon and icon.key or nil
+	button:SetScript("OnClick", function(self)
+		pickedIcon = self.key
+		showPicked()
+	end)
+	button:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(icon and icon.label or "No icon")
+		GameTooltip:Show()
+	end)
+	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	iconButtons[#iconButtons + 1] = button
 end
 
 local function field(key, label, hint, y)
@@ -52,7 +95,7 @@ local function create()
 	if editor then return end
 	editor = CreateFrame("Frame", "WaywardEditor", UIParent, "ButtonFrameTemplate")
 	ButtonFrameTemplate_HidePortrait(editor)
-	editor:SetSize(340, 270)
+	editor:SetSize(340, 330)
 	editor:SetFrameStrata("DIALOG")
 	editor:SetToplevel(true)
 	editor:SetClampedToScreen(true)
@@ -74,6 +117,15 @@ local function create()
 	field("title", "Name", nil, -12)
 	field("note", "Note", nil, -62)
 	field("tags", "Tags", "separate with commas", -112)
+
+	local iconLabel = editor.Inset:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	iconLabel:SetPoint("TOPLEFT", 14, -162)
+	iconLabel:SetText("Icon")
+	local iconHint = editor.Inset:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	iconHint:SetPoint("LEFT", iconLabel, "RIGHT", 6, 0)
+	iconHint:SetText("shown in the list and on the world map")
+	iconButton(1, nil)
+	for i, icon in ipairs(ns.ICONS) do iconButton(i + 1, icon) end
 
 	local saveButton = CreateFrame("Button", nil, editor, "UIPanelButtonTemplate")
 	saveButton:SetSize(90, 22)
@@ -97,6 +149,8 @@ function ns.OpenEditor(entry)
 	fields.title:SetText(entry.title or "")
 	fields.note:SetText(entry.note or "")
 	fields.tags:SetText(ns.TagText(entry))
+	pickedIcon = ns.Icon(entry.icon) and entry.icon or nil
+	showPicked()
 
 	editor:ClearAllPoints()
 	local window = ns.WindowFrame and ns.WindowFrame()

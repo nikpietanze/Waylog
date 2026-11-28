@@ -44,7 +44,10 @@ Widget.__index = function(_, key)
 	return nil
 end
 local function widget(kind, parent)
-	return setmetatable({ _kind = kind, _parent = parent, _scripts = {}, _text = "", _shown = true, _events = {} }, Widget)
+	local w = setmetatable({ _kind = kind, _parent = parent, _scripts = {}, _text = "", _shown = true, _events = {} }, Widget)
+	-- The fake client's W.fire reads these names.
+	w.events, w.scripts = w._events, w._scripts
+	return w
 end
 function Widget:SetScript(k, fn) self._scripts[k] = fn end
 function Widget:GetScript(k) return self._scripts[k] end
@@ -77,8 +80,17 @@ function Widget:IsShown() return self._shown end
 function Widget:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
 function Widget:GetSize() return 440, 540 end
 function Widget:CreateTexture() return widget("Texture", self) end
-function Widget:CreateFontString() return widget("FontString", self) end
+local fonts = {} -- Every font string made, to find the footer's status text.
+function Widget:CreateFontString(_, _, font)
+	local w = widget("FontString", self)
+	w._font = font
+	fonts[#fonts + 1] = w
+	return w
+end
 function Widget:Click(button) self._scripts.OnClick(self, button or "LeftButton") end
+function Widget:SetChecked(on) self._checked = on and true or false end
+function Widget:GetChecked() return self._checked or false end
+function Widget:GetParent() return self._parent end
 
 local menus = {} -- Every menu built, newest last.
 
@@ -94,6 +106,7 @@ local function description()
 	function d:CreateRadio(text, isSelected, set) assert(type(isSelected()) == "boolean"); return add("radio", text, isSelected, set) end
 	function d:CreateCheckbox(text, isSelected, set) assert(type(isSelected()) == "boolean"); return add("checkbox", text, isSelected, set) end
 	function d:CreateDivider() return add("divider") end
+	function d:SetEnabled(on) self.enabled = on end
 	function d:find(text)
 		for _, item in ipairs(self.items) do
 			if item.text == text then return item end
@@ -155,7 +168,9 @@ local function installUI(W)
 	_G.UISpecialFrames = {}
 	_G.tinsert = table.insert
 	_G.unpack = unpack
-	_G.YES, _G.NO, _G.SAVE, _G.CANCEL = "Yes", "No", "Save", "Cancel"
+	_G.YES, _G.NO, _G.SAVE, _G.CANCEL, _G.ACCEPT, _G.CLOSE = "Yes", "No", "Save", "Cancel", "Accept", "Close"
+	_G.ChatFontNormal = {}
+	_G.IsControlKeyDown = function() return W.ctrl end
 	_G.SOUNDKIT = setmetatable({}, { __index = function() return 1 end })
 	_G.PlaySound = noop
 	_G.IsShiftKeyDown = function() return W.shift end
@@ -166,7 +181,15 @@ local function installUI(W)
 	_G.C_Texture = { GetAtlasInfo = function(atlas) return atlas ~= "common-icon-delete" and {} or nil end }
 	_G.StaticPopupDialogs = {}
 	_G.StaticPopup_Show = function(which, text, _, data)
-		W.popup = { which = which, text = text, accept = function() _G.StaticPopupDialogs[which].OnAccept(nil, data) end }
+		W.popup = {
+			which = which,
+			text = text,
+			accept = function(typed)
+				local box = widget("EditBox")
+				box._text = typed or ""
+				_G.StaticPopupDialogs[which].OnAccept({ editBox = box }, data)
+			end,
+		}
 	end
 	_G.MenuResponse = { Refresh = 2 }
 	_G.MenuUtil = {
@@ -211,7 +234,13 @@ local function installUI(W)
 		SetOnValueChangedCallback = function(variable, fn) W.settings[variable:gsub("^Wayward_", "")].onChange = fn end,
 		CreateCheckbox = function() return {} end,
 		CreateSlider = function() return {} end,
-		CreateSliderOptions = function() return { SetLabelFormatter = function(_, _, fn) assert(fn(300) == "300") end } end,
+		CreateSliderOptions = function()
+			return {
+				SetLabelFormatter = function(_, _, fn)
+					assert(type(fn(0)) == "string" and type(fn(1)) == "string")
+				end,
+			}
+		end,
 		RegisterAddOnCategory = noop,
 		OpenToCategory = function(id) W.openedCategory = id end,
 	}
@@ -219,11 +248,56 @@ local function installUI(W)
 	_G.CreateSettingsListSectionHeaderInitializer = function(text) return { header = text } end
 	_G.CreateSettingsButtonInitializer = function(name, text, onClick) return { name = name, onClick = onClick } end
 
+	-- The world map's canvas: data providers and a pin pool.
+	_G.CreateFromMixins = function(...)
+		local out = {}
+		for i = 1, select("#", ...) do
+			for k, v in pairs((select(i, ...))) do out[k] = v end
+		end
+		return out
+	end
+	_G.MapCanvasDataProviderMixin = {
+		GetMap = function(self) return self.owningMap end,
+		OnMapChanged = function(self) self:RefreshAllData() end,
+	}
+	_G.MapCanvasPinMixin = {
+		SetPosition = function(self, x, y) self.mapX, self.mapY = x, y end,
+		OnReleased = function() end,
+		CheckMouseButtonPassthrough = function(self) self:SetPassThroughButtons() end,
+		SetPassThroughButtons = function() error("protected") end,
+	}
+	local map = widget("Frame")
+	map.mapID = 1429
+	map.pins = {}
+	map.overlayFrames = {}
+	map.ScrollContainer = widget("Frame", map)
+	function map:AddDataProvider(provider)
+		provider.owningMap = self
+		self.provider = provider
+	end
+	function map:GetMapID() return self.mapID end
+	function map:SetMapID(id)
+		self.mapID = id
+		self.provider:OnMapChanged()
+	end
+	function map:AcquirePin(template, ...)
+		assert(template == "WaywardMapPinTemplate")
+		local pin = widget("Frame", self)
+		for k, v in pairs(_G.WaywardMapPinMixin) do pin[k] = v end
+		pin:OnLoad()
+		pin:OnAcquired(...)
+		self.pins[#self.pins + 1] = pin
+		return pin
+	end
+	function map:RemoveAllPinsByTemplate() self.pins = {} end
+	_G.WorldMapFrame = map
+	W.worldMap = map
+
 end
 
 local ALL_FILES = {}
 for _, f in ipairs(mock.FILES) do ALL_FILES[#ALL_FILES + 1] = f end
-for _, f in ipairs({ "UI.lua", "Editor.lua", "Options.lua" }) do ALL_FILES[#ALL_FILES + 1] = f end
+for _, f in ipairs({ "UI.lua", "Editor.lua", "Share.lua", "MapPins.lua", "Options.lua" }) do ALL_FILES[#ALL_FILES + 1] = f end
 
 local function fresh()
 	local W = mock.install(root, nil, { tomtom = true, files = ALL_FILES, setup = installUI })
@@ -324,9 +398,8 @@ test("inbox context menu", function()
 	local menu = menus[#menus]
 	assert(menu:find("Set waypoint") and menu:find("Link in chat") and menu:find("Dismiss"))
 	menu:find("Dismiss all in Elwynn Forest").a()
-	eq(W.popup.text, "Dismiss every inbox waypoint in Elwynn Forest?")
-	W.popup.accept()
 	eq(count(W.db.inbox), 0)
+	eq(W.popup, nil) -- No "are you sure?": it can be undone.
 end)
 
 test("save and edit from the inbox", function()
@@ -382,8 +455,6 @@ test("book row buttons edit and delete", function()
 	row.first:Click()
 	assert(_G.WaywardEditor:IsShown())
 	row.second:Click()
-	eq(W.popup.text, "Delete Inn (Elwynn Forest 42.0, 65.0) from your book?")
-	W.popup.accept()
 	eq(count(W.db.book), 0)
 	row:Click("RightButton")
 	assert(menus[#menus]:find("Edit..."))
@@ -426,24 +497,374 @@ test("filter menu builds and filters", function()
 	assert(bookMenu:find("Tag") and bookMenu:find("Saved"))
 end)
 
-test("footer buttons ask first", function()
+local function buttonsByText(W)
+	local buttons = {}
+	for _, f in ipairs(W.created) do
+		if f.template == "UIPanelButtonTemplate" then buttons[#buttons + 1] = f end
+	end
+	return function(text)
+		for _, b in ipairs(buttons) do
+			if b._text == text then return b end
+		end
+	end
+end
+
+local function statusLine()
+	for i = #fonts, 1, -1 do
+		local f = fonts[i]
+		if f._parent == WaywardFrame and f._font == "GameFontDisableSmall" then return f._text end
+	end
+end
+
+test("footer buttons act at once and can be undone", function()
 	local W = fresh()
 	W.tomtomWay(1429, 0.421, 0.653, "A")
 	W.tomtomWay(1436, 0.56, 0.47, "B")
 	open(W)
-	local buttons = {}
-	for _, f in ipairs(W.created) do
-		if f.template == "UIPanelButtonTemplate" then buttons[f._text] = f end
-	end
-	buttons["Save all"]:Click()
-	eq(W.popup.text, "Save 2 waypoints to your book?")
-	W.popup.accept()
+	local button = buttonsByText(W)
+	button("Save all"):Click()
+	eq(W.popup, nil)
 	eq(count(W.db.book), 2)
+	local undo = button("Undo")
+	assert(undo:IsShown(), "undo button")
+	undo:Click()
+	eq(count(W.db.book), 0)
+	eq(count(W.db.inbox), 2)
+	button("Dismiss all"):Click()
+	eq(count(W.db.inbox), 0)
+	W.ns.SlashCommand("undo")
+	eq(count(W.db.inbox), 2)
+	W.advance(11)
+	assert(not undo:IsShown(), "undo hides after a while")
+
 	W.ns.ShowWindow("book")
 	W.targetName = "Marshal Dughan"
-	buttons["Add my location"]:Click()
-	eq(count(W.db.book), 3)
+	W.x, W.y = 0.8, 0.2
+	button("Add my location"):Click()
+	eq(count(W.db.book), 1)
 	assert(_G.WaywardEditor:IsShown())
+end)
+
+test("ctrl-click selects, shift-click selects a range, the footer acts on the selection", function()
+	local W = fresh()
+	W.ns.Filters("inbox").sort = "name"
+	for i, name in ipairs({ "A", "B", "C", "D" }) do W.tomtomWay(1429, i / 10, 0.5, name) end
+	open(W)
+	W.ctrl = true
+	rowTitled(W, "A"):Click()
+	W.ctrl = false
+	W.shift = true
+	rowTitled(W, "C"):Click()
+	W.shift = false
+	eq(W.chat, nil) -- Shift-click selected instead of linking.
+	local button = buttonsByText(W)
+	assert(button("Save 3"), "footer counts the selection")
+	assert(rowTitled(W, "B").selectedTexture:IsShown())
+	assert(not rowTitled(W, "D").selectedTexture:IsShown())
+
+	rowTitled(W, "B"):Click("RightButton")
+	local menu = menus[#menus]
+	eq(menu.items[1].text, "3 waypoints selected")
+	menu:find("Save 3 to book").a()
+	eq(count(W.db.book), 3)
+	frameTick(W)
+	assert(button("Save all"), "selection clears when its rows leave")
+end)
+
+test("selecting doesn't move the list; Clear clears it", function()
+	local W = fresh()
+	W.tomtomWay(1429, 0.1, 0.5, "A")
+	W.tomtomWay(1429, 0.2, 0.5, "B")
+	open(W)
+	W.ctrl = true
+	rowTitled(W, "A"):Click()
+	W.ctrl = false
+	for _, f in ipairs(W.created) do
+		if f.text and f.clear then assert(not f:IsShown(), "no chip for a selection") end
+	end
+	local clear = buttonsByText(W)("Clear")
+	assert(clear:IsShown())
+	assert(statusLine(W):find("1 of 2 selected"), statusLine(W))
+	clear:Click()
+	assert(not rowTitled(W, "A").selectedTexture:IsShown())
+	assert(not clear:IsShown())
+end)
+
+test("a shift-click range starts from the ctrl-clicked row after the list re-sorts", function()
+	local W = fresh()
+	W.ns.Filters("inbox").sort = "name"
+	for i, name in ipairs({ "A", "B", "C", "D" }) do W.tomtomWay(1429, i / 10, 0.5, name) end
+	open(W)
+	W.ctrl = true
+	rowTitled(W, "C"):Click()
+	W.ctrl = false
+	W.tomtomWay(1429, 0.05, 0.5, "0 first") -- Pushes every row down one.
+	frameTick(W)
+	W.shift = true
+	rowTitled(W, "D"):Click()
+	W.shift = false
+	assert(rowTitled(W, "C").selectedTexture:IsShown())
+	assert(rowTitled(W, "D").selectedTexture:IsShown())
+	assert(not rowTitled(W, "B").selectedTexture:IsShown())
+end)
+
+test("old inbox waypoints clear when the window opens, with undo", function()
+	local W = fresh()
+	W.tomtomWay(1429, 0.1, 0.5, "Old")
+	W.advance(3 * 86400)
+	W.db.inboxMaxDays = 2
+	open(W)
+	eq(count(W.db.inbox), 0)
+	assert(statusLine(W):find("Cleared 1 old waypoint not set in 2 days"), statusLine(W))
+	buttonsByText(W)("Undo"):Click()
+	eq(count(W.db.inbox), 1)
+end)
+
+test("filter chips show what's on and clear it", function()
+	local W = fresh()
+	W.tomtomWay(1429, 0.1, 0.5, "A")
+	W.tomtomWay(1436, 0.5, 0.5, "B")
+	open(W)
+	local f = W.ns.Filters("inbox")
+	f.zone = "Westfall"
+	f.age = "week"
+	W.ns.Refresh()
+	eq(#rows(W), 1)
+	local labels, byLabel = {}, {}
+	for _, c in ipairs(W.created) do
+		if c.text and c.clear and c:IsShown() then
+			labels[#labels + 1] = c.text._text
+			byLabel[c.text._text] = c
+		end
+	end
+	eq(table.concat(labels, ","), "Westfall,Last 7 days,Clear all")
+	byLabel["Westfall"]:Click()
+	eq(#rows(W), 2)
+	eq(f.age, "week")
+	assert(byLabel["Clear all"])
+end)
+
+test("sort menu and distances", function()
+	local W = fresh()
+	W.tomtomWay(1429, 0.9, 0.9, "Far")
+	W.tomtomWay(1429, 0.43, 0.66, "Close")
+	open(W)
+	local menu = W.filter:Open()
+	menu:find("Sort by").sub:find("Nearest").b()
+	eq(rows(W)[1].data.entry.title, "Close")
+	assert(rowTitled(W, "Close").detail._text:find("^%d+ yd"), rowTitled(W, "Close").detail._text)
+	-- Walk over to the far one: the list re-sorts by itself.
+	W.x, W.y = 0.89, 0.89
+	W.advance(1)
+	eq(rows(W)[1].data.entry.title, "Far")
+end)
+
+test("enter in the search box sets the top waypoint", function()
+	local W = fresh()
+	W.tomtomWay(1429, 0.421, 0.653, "Goldshire inn")
+	W.tomtomWay(1436, 0.56, 0.47, "Sentinel Hill")
+	open(W)
+	W.search:SetText("tag:none")
+	eq(#rows(W), 0)
+	W.search:SetText("from:way sentinel")
+	local added = #W.tomtomAdded
+	W.search._scripts.OnEnterPressed(W.search)
+	eq(#W.tomtomAdded, added + 1)
+	eq(W.tomtomAdded[#W.tomtomAdded][1], 1436)
+	W.search._scripts.OnEnter(W.search)
+end)
+
+test("more menu: import, export, route, undo", function()
+	local W = fresh()
+	W.tomtomWay(1429, 0.421, 0.653, "Goldshire inn")
+	open(W)
+	local more
+	for _, f in ipairs(W.created) do
+		if f._kind == "Button" and f.icon and f.highlight and f._parent == WaywardFrame and not f.template then more = f end
+	end
+	assert(more, "more button")
+	more._scripts.OnEnter(more)
+	more:Click()
+	local menu = menus[#menus]
+	eq(menu:find("Undo").sub.enabled, false)
+	local added = #W.tomtomAdded
+	menu:find("Set 1 shown as TomTom route").a()
+	eq(#W.tomtomAdded, added + 1)
+
+	menu:find("Export 1 shown...").a()
+	local share = _G.WaywardShare
+	assert(share:IsShown())
+	local box
+	for _, f in ipairs(W.created) do
+		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
+	end
+	eq(box:GetText(), "/way Elwynn Forest 42.1 65.3 Goldshire inn")
+	share:Hide()
+
+	menu:find("Import /way lines...").a()
+	assert(share:IsShown())
+	box:SetText("/way Westfall 56 47 Sentinel Hill\n/way 40 40 Mill\nnonsense")
+	buttonsByText(W)("Import"):Click()
+	eq(count(W.db.inbox), 3)
+	assert(share:IsShown(), "stays open to show what failed")
+	more:Click()
+	menu = menus[#menus]
+	eq(menu:find("Undo: imported 2 waypoints").sub.enabled, true)
+	menu:find("Undo: imported 2 waypoints").a()
+	eq(count(W.db.inbox), 1)
+end)
+
+test("import straight to the book with tags", function()
+	local W = fresh()
+	W.ns.OpenImport()
+	local box, check, tags
+	for _, f in ipairs(W.created) do
+		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
+		if f.template == "UICheckButtonTemplate" then check = f end
+		if f.template == "InputBoxTemplate" and f._parent == _G.WaywardShare.Inset then tags = f end
+	end
+	box:SetText("/way Westfall 56 47 Sentinel Hill /way 40 40 Mill")
+	check:SetChecked(true)
+	check:Click()
+	tags:SetText("westfall, todo")
+	tags._scripts.OnEnterPressed(tags)
+	eq(count(W.db.book), 2)
+	eq(W.ns.TagText(W.db.book[W.ns.Key(1436, 0.4, 0.4)]), "westfall, todo")
+	assert(not _G.WaywardShare:IsShown())
+	assert(WaywardFrame:IsShown())
+	eq(W.db.tab, "book")
+end)
+
+test("bulk tags and icons in the book", function()
+	local W = fresh()
+	W.ns.SlashCommand("Elwynn 42 65 Inn")
+	W.ns.SlashCommand("Elwynn 30 30 Mill")
+	open(W, "book")
+	frameTick(W)
+	W.ctrl = true
+	rowTitled(W, "Inn"):Click()
+	rowTitled(W, "Mill"):Click()
+	W.ctrl = false
+	local button = buttonsByText(W)
+	button("Tag 2..."):Click()
+	W.popup.accept("food, rest")
+	eq(W.ns.TagText(W.db.book[W.ns.Key(1429, 0.42, 0.65)]), "food, rest")
+	rowTitled(W, "Inn"):Click("RightButton")
+	local menu = menus[#menus]
+	menu:find("Icon").sub:find("|T" .. W.ns.Icon("herb").file .. ":14:14|t Herb").b()
+	eq(W.db.book[W.ns.Key(1429, 0.3, 0.3)].icon, "herb")
+	local bookMenu = W.filter:Open()
+	assert(bookMenu:find("Icon"), "icon filter appears once icons are used")
+	button("Delete 2"):Click()
+	eq(count(W.db.book), 0)
+	button("Undo"):Click()
+	eq(count(W.db.book), 2)
+end)
+
+test("editor picks an icon", function()
+	local W = fresh()
+	W.ns.SlashCommand("Elwynn 42 65 Inn")
+	local entry = select(2, next(W.db.book))
+	W.ns.OpenEditor(entry)
+	local picks = {}
+	for _, f in ipairs(W.created) do
+		if f._kind == "Button" and f.selected and f._parent == _G.WaywardEditor.Inset then picks[#picks + 1] = f end
+	end
+	eq(#picks, #W.ns.ICONS + 1)
+	picks[3]:Click() -- The second icon: circle.
+	picks[3]._scripts.OnEnter(picks[3])
+	local boxes = {}
+	for _, f in ipairs(W.created) do
+		if f.template == "InputBoxTemplate" and f._parent == _G.WaywardEditor.Inset then boxes[#boxes + 1] = f end
+	end
+	boxes[1]._scripts.OnEnterPressed(boxes[1])
+	eq(entry.icon, "circle")
+	W.ns.OpenEditor(entry)
+	picks[1]:Click()
+	boxes[1]._scripts.OnEnterPressed(boxes[1])
+	eq(entry.icon, nil)
+end)
+
+print("World map")
+
+test("book waypoints are pins on their zone and continent", function()
+	local W = fresh()
+	W.ns.SlashCommand("Elwynn 42 65 Inn")
+	W.ns.SlashCommand("Westfall 56 47 Hill")
+	W.tomtomWay(1429, 0.1, 0.1, "Inbox one")
+	local map = W.worldMap
+	map:SetMapID(1429)
+	eq(#map.pins, 1)
+	eq(map.pins[1].mapX, 0.42)
+	map:SetMapID(1415)
+	eq(#map.pins, 2) -- Both zones are on Eastern Kingdoms.
+	map:SetMapID(1414)
+	eq(#map.pins, 0)
+	W.db.mapInboxPins = true
+	map:SetMapID(1429)
+	eq(#map.pins, 2)
+	W.db.mapPins = false
+	W.ns.RefreshMap()
+	eq(#map.pins, 1)
+end)
+
+test("map pins set waypoints, link and open menus", function()
+	local W = fresh()
+	W.ns.SlashCommand("Elwynn 42 65 Inn")
+	local map = W.worldMap
+	map:SetMapID(1429)
+	local pin = map.pins[1]
+	eq(pin:ShouldMouseButtonBePassthrough("RightButton"), false) -- Right-click is the pin's menu.
+	pin:CheckMouseButtonPassthrough("RightButton") -- Must not touch the protected SetPassThroughButtons.
+	pin:OnMouseEnter()
+	pin:OnMouseLeave()
+	local added = #W.tomtomAdded
+	pin:OnMouseClickAction("LeftButton")
+	eq(#W.tomtomAdded, added + 1)
+	W.shift = true
+	pin:OnMouseClickAction("LeftButton")
+	W.shift = false
+	eq(W.chat, "/way Elwynn Forest 42.0 65.0 Inn")
+	pin:OnMouseClickAction("RightButton")
+	local menu = menus[#menus]
+	menu:find("Delete").a()
+	eq(count(W.db.book), 0)
+	frameTick(W)
+	eq(#map.pins, 0)
+	W.ns.SlashCommand("undo")
+	frameTick(W)
+	eq(#map.pins, 1)
+end)
+
+test("the map button opens Wayward and picks what the map shows", function()
+	local W = fresh()
+	local button = _G.WaywardWorldMapButton
+	assert(button, "map button")
+	button._scripts.OnEnter(button)
+	button:Click("LeftButton")
+	assert(WaywardFrame:IsShown())
+	button:Click("RightButton")
+	menus[#menus]:find("Inbox").b()
+	eq(W.db.mapInboxPins, true)
+	W.db.mapButton = false
+	W.ns.UpdateMapButton()
+	assert(not button:IsShown())
+end)
+
+test("show on world map from a row", function()
+	local W = fresh()
+	W.ns.SlashCommand("Westfall 56 47 Hill")
+	open(W, "book")
+	frameTick(W)
+	_G.OpenWorldMap = function(id)
+		W.worldMap:Show()
+		W.worldMap:SetMapID(id)
+	end
+	W.worldMap:Hide()
+	rowTitled(W, "Hill"):Click("RightButton")
+	menus[#menus]:find("Show on world map").a()
+	eq(W.worldMap.mapID, 1436)
+	assert(W.worldMap:IsShown())
 end)
 
 test("inbox tab shows a notification for new waypoints", function()
@@ -474,8 +895,9 @@ print("Options and compartment")
 
 test("every option is registered with its default", function()
 	local W = fresh()
-	for _, key in ipairs({ "catchWay", "catchWayback", "catchPins", "catchAddons", "skipSaved", "inboxLimit",
-		"announce", "wwSetsWaypoint", "tooltips" }) do
+	for _, key in ipairs({ "catchWay", "catchWayback", "catchPins", "catchAddons", "skipSaved", "mergeNearby",
+		"inboxLimit", "inboxMaxDays", "announce", "mapPins", "mapInboxPins", "mapButton", "wwSetsWaypoint",
+		"tooltips" }) do
 		assert(W.settings[key], key .. " missing")
 	end
 	W.db.inboxLimit = 50
@@ -492,7 +914,9 @@ test("option buttons", function()
 	for _, init in ipairs(W.layout.initializers) do
 		if init.name == "Clear inbox" then init.onClick() end
 		if init.name == "Open Wayward" then init.onClick() end
+		if init.name == "Import waypoints" then init.onClick() end
 	end
+	assert(_G.WaywardShare:IsShown())
 	W.popup.accept()
 	eq(count(W.db.inbox), 0)
 	assert(WaywardFrame:IsShown())

@@ -164,6 +164,16 @@ test("dungeons aren't zones", function()
 	eq(W.ns.Parse("Ragefire Chasm 50 50").reason, "notfound")
 end)
 
+test("a fallback zone for input without one", function()
+	local W = fresh()
+	local r = W.ns.Parse("10 20 Chest", 1431)
+	eq(r.map, 1431)
+	eq(r.zone, "Duskwood")
+	eq(r.zoneGiven, false)
+	eq(W.ns.Parse("Westfall 10 20", 1431).zoneGiven, true)
+	eq(W.ns.Parse("10 20").map, 1429)
+end)
+
 test("no current zone", function()
 	local W = fresh()
 	W.map = nil
@@ -606,6 +616,410 @@ test("book tags filter and list", function()
 	W.ns.Filters("book").tag = "food"
 	eq(titles(W.ns.Query("book")), "Goldshire inn")
 	eq(table.concat(W.ns.ZonesIn("book"), ","), "Duskwood,Elwynn Forest,Westfall")
+end)
+
+print("Nearby spots")
+
+test("a waypoint a few yards from a known one is the same spot", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.tomtomWay(1429, 0.421, 0.653, "Inn")
+	W.advance(60)
+	W.tomtomWay(1429, 0.423, 0.654) -- About 6 yards away in a 3000-yard zone.
+	local entry = only(W.db.inbox)
+	eq(entry.count, 2)
+	eq(entry.title, "Inn")
+	W.tomtomWay(1429, 0.43, 0.653) -- 27 yards: a different spot.
+	eq(count(W.db.inbox), 2)
+end)
+
+test("merging can be turned off", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.db.mergeNearby = false
+	W.tomtomWay(1429, 0.421, 0.653)
+	W.tomtomWay(1429, 0.423, 0.654)
+	eq(count(W.db.inbox), 2)
+end)
+
+test("nearby spots merge without world positions too", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.noWorld = true
+	W.tomtomWay(1429, 0.421, 0.653)
+	W.tomtomWay(1429, 0.423, 0.654)
+	eq(count(W.db.inbox), 1)
+end)
+
+test("a spot near a saved one stays out of the inbox, and /ww updates it", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.ns.SlashCommand("Elwynn 42.1 65.3 Inn")
+	W.tomtomWay(1429, 0.422, 0.654)
+	eq(count(W.db.inbox), 0)
+	W.ns.SlashCommand("Elwynn 42.2 65.4 Lion's Pride Inn")
+	eq(only(W.db.book).title, "Lion's Pride Inn")
+end)
+
+test("a spot near a dismissed one stays dismissed when TomTom restores it", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.tomtomWay(1429, 0.5, 0.5)
+	W.ns.Dismiss(W.ns.Key(1429, 0.5, 0.5))
+	local saved = W.db
+	W = fresh({ tomtom = true }, saved)
+	W.tomtomWay(1429, 0.501, 0.501)
+	eq(count(W.db.inbox), 0)
+end)
+
+test("saving an inbox entry near a named book entry keeps the book's name", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.db.skipSaved = false
+	W.ns.SlashCommand("Elwynn 42.1 65.3 Inn")
+	W.tomtomWay(1429, 0.422, 0.654, "TomTom title")
+	W.ns.SaveToBook(only(W.db.inbox))
+	eq(only(W.db.book).title, "Inn")
+	eq(count(W.db.inbox), 0)
+end)
+
+print("Undo")
+
+test("dismiss, delete, save, tags and icons undo", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.tomtomWay(1429, 0.1, 0.1, "A")
+	W.tomtomWay(1429, 0.2, 0.2, "B")
+	local a = W.db.inbox[W.ns.Key(1429, 0.1, 0.1)]
+
+	eq(W.ns.Dismiss(a.key), "dismissed A")
+	eq(W.ns.Undo(), "dismissed A")
+	eq(W.db.inbox[a.key], a)
+	eq(W.db.dismissed[a.key], nil)
+
+	eq(W.ns.SaveMany({ a, W.db.inbox[W.ns.Key(1429, 0.2, 0.2)] }), "saved 2 waypoints")
+	eq(count(W.db.book), 2)
+	W.ns.Undo()
+	eq(count(W.db.book), 0)
+	eq(count(W.db.inbox), 2)
+	eq(W.db.inbox[a.key].savedAt, nil)
+
+	W.ns.SaveMany({ W.db.inbox[a.key] })
+	local saved = W.db.book[a.key]
+	eq(W.ns.AddTags({ saved }, "food, Food, rest"), "tagged A")
+	eq(W.ns.TagText(saved), "food, rest")
+	W.ns.Undo()
+	eq(W.ns.TagText(saved), "")
+	W.ns.SetIcon({ saved }, "skull")
+	eq(saved.icon, "skull")
+	W.ns.Undo()
+	eq(saved.icon, nil)
+	W.ns.SetIcon({ saved }, "not an icon")
+	eq(saved.icon, nil)
+
+	eq(W.ns.Delete(a.key), "deleted A")
+	eq(count(W.db.book), 0)
+	W.ns.SlashCommand("undo")
+	eq(count(W.db.book), 1)
+	assert(printedMatch(W, "Undone: deleted A"))
+end)
+
+test("undo when there's nothing to undo", function()
+	local W = fresh()
+	eq(W.ns.Undo(), nil)
+	W.ns.SlashCommand("undo")
+	assert(printedMatch(W, "Nothing to undo"))
+	eq(W.ns.Dismiss("1:1:1"), nil)
+	eq(W.ns.DeleteMany({}), nil)
+	eq(W.ns.SaveMany({}), nil)
+end)
+
+test("undoing an inbox import puts back trimmed, dismissed and updated waypoints", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.db.inboxLimit = 3
+	W.tomtomWay(1429, 0.1, 0.1, "Kept")
+	W.advance(1)
+	W.tomtomWay(1429, 0.2, 0.2, "Gone")
+	W.ns.Dismiss(W.ns.Key(1429, 0.2, 0.2))
+	W.advance(1)
+	W.ns.SlashCommand("Westfall 50 50 Saved")
+	W.advance(5)
+	W.ns.Import(table.concat({
+		"/way Elwynn 20 20",
+		"/way Elwynn 30 30",
+		"/way Elwynn 40 40",
+		"/way Westfall 50 50",
+	}, "\n"))
+	eq(count(W.db.inbox), 3)
+	eq(W.db.inbox[W.ns.Key(1429, 0.1, 0.1)], nil) -- Trimmed: the oldest.
+	eq(W.db.dismissed[W.ns.Key(1429, 0.2, 0.2)], nil) -- Set again.
+	eq(W.db.book[W.ns.Key(1436, 0.5, 0.5)].count, 2)
+	W.ns.Undo()
+	eq(only(W.db.inbox).title, "Kept")
+	assert(W.db.dismissed[W.ns.Key(1429, 0.2, 0.2)], "dismissed again")
+	eq(W.db.book[W.ns.Key(1436, 0.5, 0.5)].count, 1)
+
+	W.advance(5)
+	W.ns.Import("/way Elwynn 10 10 Renamed")
+	eq(only(W.db.inbox).title, "Renamed")
+	eq(only(W.db.inbox).count, 2)
+	W.ns.Undo()
+	eq(only(W.db.inbox).title, "Kept")
+	eq(only(W.db.inbox).count, 1)
+end)
+
+test("older undos still work after an undo puts an entry back", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.db.skipSaved = false
+	W.ns.SlashCommand("Elwynn 42.1 65.3 Inn")
+	local inn = only(W.db.book)
+	W.ns.SetIcon({ inn }, "skull")
+	W.tomtomWay(1429, 0.421, 0.653)
+	W.ns.SaveMany({ only(W.db.inbox) })
+	W.ns.Undo() -- The save.
+	eq(only(W.db.book), inn) -- The same table, not a copy.
+	W.ns.Undo() -- The icon.
+	eq(inn.icon, nil)
+end)
+
+print("Old inbox waypoints")
+
+test("inbox waypoints not set again in N days clear and stay dismissed", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.tomtomWay(1429, 0.1, 0.1, "Old")
+	W.advance(10 * 86400)
+	W.tomtomWay(1429, 0.2, 0.2, "New")
+	eq(W.ns.PruneInbox(), 0) -- Off by default.
+	W.db.inboxMaxDays = 7
+	eq(W.ns.PruneInbox(), 1)
+	eq(only(W.db.inbox).title, "New")
+	assert(W.db.dismissed[W.ns.Key(1429, 0.1, 0.1)])
+end)
+
+print("Search and sort")
+
+test("search fields: tag, zone, from, note, icon, near, exclusions and phrases", function()
+	local W = fresh({ tomtom = true })
+	seed(W)
+	for _, entry in ipairs(W.ns.Query("inbox")) do W.ns.SaveToBook(entry) end
+	local inn = W.db.book[W.ns.Key(1429, 0.1, 0.1)]
+	W.ns.UpdateEntry(inn, { title = "Goldshire inn", note = "Ask for the stew", tags = "Food, rest", icon = "inn" })
+	eq(titles(W.ns.Query("book", "tag:food")), "Goldshire inn")
+	eq(titles(W.ns.Query("book", "#res")), "Goldshire inn")
+	eq(titles(W.ns.Query("book", "zone:west")), "Sentinel Hill")
+	eq(titles(W.ns.Query("book", "from:pin")), "Duskwood")
+	eq(titles(W.ns.Query("book", "from:map")), "Duskwood")
+	eq(titles(W.ns.Query("book", "note:stew")), "Goldshire inn")
+	eq(titles(W.ns.Query("book", "icon:inn")), "Goldshire inn")
+	eq(titles(W.ns.Query("book", "-elwynn -duskwood")), "Sentinel Hill")
+	eq(titles(W.ns.Query("book", "\"sentinel hill\"")), "Sentinel Hill")
+	eq(titles(W.ns.Query("book", "\"hill sentinel\"")), "")
+	eq(titles(W.ns.Query("book", "tag:")), "Duskwood,Goldshire inn,Sentinel Hill")
+	-- The player is in Westfall at 42, 65: Sentinel Hill is 510 yards off.
+	eq(titles(W.ns.Query("book", "near")), "")
+	eq(titles(W.ns.Query("book", "near:600")), "Sentinel Hill")
+	eq(titles(W.ns.Query("book", "near:100")), "")
+	eq(titles(W.ns.Query("book", "-5")), "") -- A negative number is a word, not an exclusion.
+end)
+
+test("sort by name, nearest and most used", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.map, W.x, W.y = 1429, 0.5, 0.5
+	W.tomtomWay(1429, 0.9, 0.9, "b far")
+	W.advance(1)
+	W.tomtomWay(1429, 0.55, 0.5, "c close")
+	W.advance(1)
+	W.tomtomWay(1436, 0.5, 0.5, "a other zone")
+	W.advance(5)
+	W.tomtomWay(1429, 0.9, 0.9)
+	local f = W.ns.Filters("inbox")
+	eq(f.sort, "recent")
+	f.sort = "name"
+	eq(titles(W.ns.Query("inbox")), "a other zone,b far,c close")
+	f.sort = "near"
+	eq(titles(W.ns.Query("inbox")), "c close,b far,a other zone")
+	f.sort = "used"
+	eq(titles(W.ns.Query("inbox")), "b far,a other zone,c close")
+	f.group, f.sort = true, "near"
+	eq(titles(W.ns.Query("inbox")), "c close,b far,a other zone") -- The nearest zone first.
+	f.sort = "name"
+	eq(titles(W.ns.Query("inbox")), "b far,c close,a other zone") -- Zones by name: Elwynn, Westfall.
+	eq(W.ns.Filters("book").sort, "name")
+	eq(W.ns.SortLabel("book", "recent"), "Last saved")
+end)
+
+test("active filters list what's on and clear one at a time", function()
+	local W = fresh({ tomtom = true })
+	local f = W.ns.Filters("book")
+	eq(#W.ns.ActiveFilters("book"), 0)
+	f.zone, f.age, f.char, f.tag, f.icon = W.ns.HERE, "day", "this", "food", "herb"
+	f.sources.pin = true
+	local labels = {}
+	for _, a in ipairs(W.ns.ActiveFilters("book")) do labels[#labels + 1] = a.label end
+	eq(table.concat(labels, ","), "Current zone,No Map pins,Last 24 hours,Only Aldric,Tag: food,Icon: Herb")
+	f.sources.way = true
+	eq(W.ns.ActiveFilters("book")[2].label, "2 sources hidden")
+	W.ns.ActiveFilters("book")[1].clear()
+	eq(f.zone, W.ns.ALL)
+	eq(#W.ns.ActiveFilters("inbox"), 0)
+	f.sort, f.group = "near", false
+	W.ns.ResetFilters("book")
+	assert(W.ns.IsDefaultFilters("book"))
+	eq(f.sort, "near") -- Sorting isn't a filter.
+end)
+
+print("Distances")
+
+test("distances, formatting and map positions", function()
+	local W = fresh()
+	local here = W.ns.Here()
+	eq(here.map, 1429)
+	near(W.ns.Distance({ map = 1429, x = 0.42, y = 0.75 }, here), 300)
+	near(W.ns.Distance({ map = 1436, x = 0.42, y = 0.65 }, here), 70000) -- Westfall, same continent.
+	eq(W.ns.Distance({ map = 1411, x = 0.5, y = 0.5 }, here), nil) -- Durotar is on Kalimdor.
+	eq(W.ns.Distance({ map = 1429, x = 0.5, y = 0.5 }, nil), nil)
+	eq(W.ns.FormatDistance(299.6), "300 yd")
+	eq(W.ns.FormatDistance(70000), "70k yd")
+	eq(W.ns.FormatDistance(nil), nil)
+	local x, y = W.ns.PositionOnMap({ map = 1429, x = 0.5, y = 0.5 }, 1415)
+	near(x, (29 * 10000 + 1500) / 1000000)
+	near(y, (5000 + 1500) / 1000000)
+	eq(W.ns.PositionOnMap({ map = 1429, x = 0.5, y = 0.5 }, 1414), nil)
+	eq(W.ns.PositionOnMap({ map = 1429, x = 0.5, y = 0.5 }, 1429), 0.5)
+	W.x = nil
+	eq(W.ns.Here(), nil)
+end)
+
+print("Import and export")
+
+test("pasted lines split into /way inputs", function()
+	local W = fresh()
+	local parts = W.ns.SplitWayLines(table.concat({
+		"/way Elwynn Forest 42.1 65.3 Inn",
+		"",
+		"-- a comment",
+		"1. Chest /way 10 20 Chest /way 30 40",
+		"Westfall 56 47 Hill",
+		"/WAY #1431 73 44",
+		"see http://example.com/way/1 /tway 5 5",
+	}, "\r\n"))
+	local out = {}
+	for _, p in ipairs(parts) do out[#out + 1] = p.line .. "=" .. p.text end
+	eq(table.concat(out, "|"),
+		"1=Elwynn Forest 42.1 65.3 Inn|4=10 20 Chest|4=30 40|5=Westfall 56 47 Hill|6=#1431 73 44|7=5 5")
+end)
+
+test("import into the inbox: zones carry down, failures are reported", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.map = 1436 -- Standing in Westfall.
+	local r = W.ns.Import(table.concat({
+		"/way 10 10 Uses where you are",
+		"/way Duskwood 73 44 Darkshire",
+		"/way 20 20 Also Duskwood",
+		"/way Nowhere 1 2",
+		"/way 120 5",
+	}, "\n"))
+	eq(r.added, 3)
+	eq(r.updated, 0)
+	eq(#r.failed, 2)
+	eq(r.failed[1].line, 4)
+	eq(r.failed[1].reason, "No zone called \"Nowhere\".")
+	eq(W.db.inbox[W.ns.Key(1436, 0.1, 0.1)].title, "Uses where you are")
+	eq(W.db.inbox[W.ns.Key(1431, 0.2, 0.2)].title, "Also Duskwood")
+	eq(W.db.inbox[W.ns.Key(1431, 0.2, 0.2)].source, "import")
+	W.db.announce = true
+	local again = W.ns.Import("/way Duskwood 20 20")
+	eq(again.added, 0)
+	eq(again.updated, 1)
+	eq(printedMatch(W, "Caught"), nil) -- Imports don't announce.
+	eq(W.ns.Undo(), "imported 1 waypoint")
+	eq(count(W.db.inbox), 3) -- That import added nothing, so undoing it removes nothing.
+	W.ns.Undo()
+	eq(count(W.db.inbox), 0)
+end)
+
+test("import into the book with tags", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.ns.SlashCommand("Duskwood 73 44 Darkshire")
+	W.ns.AddTags({ only(W.db.book) }, "town")
+	local r = W.ns.Import("/way Duskwood 73 44 Darkshire\n/way Duskwood 20 20 Raven Hill", { book = true, tags = "duskwood" })
+	eq(r.added, 1)
+	eq(r.updated, 1)
+	eq(count(W.db.book), 2)
+	eq(W.ns.TagText(W.db.book[W.ns.Key(1431, 0.73, 0.44)]), "town, duskwood")
+	eq(W.ns.TagText(W.db.book[W.ns.Key(1431, 0.2, 0.2)]), "duskwood")
+	W.ns.Undo()
+	eq(count(W.db.book), 1)
+	eq(W.ns.TagText(only(W.db.book)), "town")
+end)
+
+test("export writes /way lines by zone and name, and they import back", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	W.ns.SlashCommand("Westfall 56 47 Sentinel Hill")
+	W.ns.SlashCommand("Elwynn 30 30 Mill")
+	W.ns.SlashCommand("Elwynn 42.1 65.3 Inn")
+	local list = {}
+	for _, entry in pairs(W.db.book) do list[#list + 1] = entry end
+	local text = W.ns.ExportText(list)
+	eq(text, table.concat({
+		"/way Elwynn Forest 42.1 65.3 Inn",
+		"/way Elwynn Forest 30.0 30.0 Mill",
+		"/way Westfall 56.0 47.0 Sentinel Hill",
+	}, "\n"))
+	local W2 = fresh({ tomtom = true })
+	settle(W2)
+	eq(W2.ns.Import(text, { book = true }).added, 3)
+end)
+
+test("/ww export and import open the dialog", function()
+	local W = fresh()
+	local opened
+	W.ns.OpenExport = function(list) opened = #list end
+	W.ns.OpenImport = function() opened = "import" end
+	W.ns.SlashCommand("export")
+	assert(printedMatch(W, "Your book is empty"))
+	W.ns.SlashCommand("Elwynn 42 65 Inn")
+	W.ns.SlashCommand("export")
+	eq(opened, 1)
+	W.ns.SlashCommand("import")
+	eq(opened, "import")
+end)
+
+print("Routes")
+
+test("a route sets every waypoint in TomTom, nearest first", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	local closest
+	TomTom.SetClosestWaypoint = function() closest = true end
+	local list = { { map = 1429, x = 0.1, y = 0.1, title = "A" }, { map = 1429, x = 0.2, y = 0.2, title = "B" } }
+	eq(W.ns.SetRoute(list), 2)
+	eq(#W.tomtomAdded, 2)
+	eq(closest, true)
+	eq(count(W.db.inbox), 0)
+	local n, reason = W.ns.SetRoute({})
+	eq(n, 0)
+	assert(reason)
+	local many = {}
+	for i = 1, W.ns.ROUTE_LIMIT + 1 do many[i] = { map = 1429, x = 0.5, y = 0.5 } end
+	n, reason = W.ns.SetRoute(many)
+	eq(n, 0)
+	assert(reason:find("more than"))
+end)
+
+test("a route needs TomTom", function()
+	local W = fresh()
+	settle(W)
+	local n, reason = W.ns.SetRoute({ { map = 1429, x = 0.1, y = 0.1 } })
+	eq(n, 0)
+	assert(reason:find("TomTom"))
 end)
 
 print("Saved variables")

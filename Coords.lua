@@ -152,11 +152,12 @@ local function number(word)
 end
 
 -- Reads "[zone] x y [title]" the way TomTom's /way does: the zone is every
--- word before the first number. Returns a result table:
---   { kind = "point", map, x, y (0 to 1), title, zone }
+-- word before the first number. Without a zone it uses defaultMap, or the
+-- zone you're in. Returns a result table:
+--   { kind = "point", map, x, y (0 to 1), title, zone, zoneGiven }
 --   { kind = "error", reason, ... } where reason is usage, nozone, notfound,
 --     ambiguous, toomany, range, nomap or nowhere
-function ns.Parse(input)
+function ns.Parse(input, defaultMap)
 	local words = {}
 	for word in normalize(input or ""):gmatch("%S+") do
 		words[#words + 1] = word
@@ -182,7 +183,7 @@ function ns.Parse(input)
 
 	local map, zone
 	if first == 1 then
-		map = C_Map.GetBestMapForUnit("player")
+		map = defaultMap or C_Map.GetBestMapForUnit("player")
 		if not map then
 			return { kind = "error", reason = "nowhere" }
 		end
@@ -202,6 +203,7 @@ function ns.Parse(input)
 		y = y / 100,
 		title = title ~= "" and title or nil,
 		zone = zone,
+		zoneGiven = first > 1,
 	}
 end
 
@@ -260,4 +262,90 @@ function ns.PlayerPoint()
 	local x, y = position:GetXY()
 	if not x or (x == 0 and y == 0) then return nil end
 	return { map = map, x = x, y = y, zone = ns.ZoneName(map) }
+end
+
+-- Distances
+
+-- Where a map position is in the world: continent ID and world coordinates
+-- in yards, or nil where the client can't say (instances, old clients).
+function ns.WorldPos(map, x, y)
+	if not map or not C_Map.GetWorldPosFromMapPos or not CreateVector2D then return nil end
+	local ok, continent, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+	if not ok or not continent or not pos then return nil end
+	local wx, wy = pos:GetXY()
+	if not wx or not wy then return nil end
+	return continent, wx, wy
+end
+
+-- A spot never moves, so its world position is worked out once per session.
+local worldCache = {}
+local function entryWorld(entry)
+	local key = entry.key or ("%d:%s:%s"):format(entry.map, entry.x, entry.y)
+	local cached = worldCache[key]
+	if cached == nil then
+		local continent, wx, wy = ns.WorldPos(entry.map, entry.x, entry.y)
+		cached = continent and { continent, wx, wy } or false
+		worldCache[key] = cached
+	end
+	return cached or nil
+end
+
+-- Where the player is, for distances: { map, zone, continent, wx, wy }, or
+-- nil where the client won't say.
+function ns.Here()
+	local point = ns.PlayerPoint()
+	if not point then return nil end
+	point.continent, point.wx, point.wy = ns.WorldPos(point.map, point.x, point.y)
+	return point
+end
+
+-- Yards between two points, or nil when they're on different continents or
+-- either position is unknown.
+local function between(a, b)
+	if not a or not b or a[1] ~= b[1] then return nil end
+	local dx, dy = a[2] - b[2], a[3] - b[3]
+	return math.sqrt(dx * dx + dy * dy)
+end
+
+-- Yards from here (from ns.Here) to an entry.
+function ns.Distance(entry, here)
+	if not here or not here.continent then return nil end
+	return between(entryWorld(entry), { here.continent, here.wx, here.wy })
+end
+
+-- Yards between two entries or points.
+function ns.DistanceBetween(a, b)
+	return between(entryWorld(a), entryWorld(b))
+end
+
+function ns.FormatDistance(yards)
+	if not yards then return nil end
+	if yards < 10000 then
+		return ("%d yd"):format(yards + 0.5)
+	end
+	return ("%.0fk yd"):format(yards / 1000)
+end
+
+-- Where an entry sits on another map (a zone's spot on its continent, a
+-- city's on its zone), as 0 to 1 coordinates, or nil when it isn't there.
+local rectCache = {}
+function ns.PositionOnMap(entry, mapID)
+	if entry.map == mapID then return entry.x, entry.y end
+	if not C_Map.GetMapRectOnMap then return nil end
+	local cacheKey = entry.map .. ">" .. mapID
+	local rect = rectCache[cacheKey]
+	if rect == nil then
+		local ok, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, entry.map, mapID)
+		if ok and minX and maxX and minY and maxY and maxX > minX and maxY > minY then
+			rect = { minX, maxX, minY, maxY }
+		else
+			rect = false
+		end
+		rectCache[cacheKey] = rect
+	end
+	if not rect then return nil end
+	local x = rect[1] + entry.x * (rect[2] - rect[1])
+	local y = rect[3] + entry.y * (rect[4] - rect[3])
+	if x < 0 or x > 1 or y < 0 or y > 1 then return nil end
+	return x, y
 end
