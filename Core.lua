@@ -138,8 +138,8 @@ local function printHelp()
 	print("  /ww [zone] x y [title] - set a waypoint like /way and save it to your book")
 	print("  /ww here [title] - save where you're standing")
 	print("  /ww inbox | book - open a tab")
-	print("  /ww import - paste a Wayward string or a list of /way lines")
-	print("  /ww export - copy your book, with notes, tags and icons")
+	print("  /ww import [string] - import a Wayward string or /way lines (no string opens a window to paste into)")
+	print("  /ww export - copy your book as a Wayward string, with notes, tags and icons")
 	print("  /ww undo - undo the last dismiss, delete, save or import")
 	print("  /ww options | status | help")
 end
@@ -190,7 +190,14 @@ function ns.SlashCommand(input)
 		local label = ns.Undo()
 		ns.Print(label and ("Undone: %s."):format(label) or "Nothing to undo.")
 	elseif word == "import" then
-		ns.OpenImport()
+		if rest == "" then
+			ns.OpenImport()
+		else
+			-- A Wayward string is a saved book, so it goes to the book;
+			-- /way lines go to the inbox like any other /way.
+			local book = rest:find("!WW%d+!") ~= nil
+			ns.ReportImport(ns.Import(rest, { book = book }), book, #input >= 250)
+		end
 	elseif word == "export" then
 		local list = {}
 		for _, entry in pairs(ns.db.book) do list[#list + 1] = entry end

@@ -1069,6 +1069,24 @@ test("broken, newer and mixed pastes", function()
 	eq(W.ns.ReadWaywardString(1, odd:match("^!WW1!(.*)$"))[1].icon, nil)
 end)
 
+test("/ww import with a string imports it straight away", function()
+	local W = fresh({ tomtom = true })
+	settle(W)
+	local text = W.ns.ExportString({ { map = 1436, x = 0.5, y = 0.5, key = "k", title = "Hill", note = "N" } })
+	W.ns.SlashCommand("import " .. text)
+	eq(W.db.book[W.ns.Key(1436, 0.5, 0.5)].note, "N")
+	assert(printedMatch(W, "Imported into your book: 1 new%. /ww undo takes it back%."))
+	W.ns.SlashCommand("import /way Duskwood 73 44 Darkshire")
+	eq(only(W.db.inbox).title, "Darkshire")
+	assert(printedMatch(W, "Imported into your inbox: 1 new"))
+
+	-- The chat box cut a long string short.
+	local long = W.ns.ExportString({ { map = 1429, x = 0.1, y = 0.1, key = "k", note = ("x"):rep(400) } })
+	W.ns.SlashCommand("import " .. long:sub(1, 250))
+	assert(printedMatch(W, "Copy all of it"))
+	assert(printedMatch(W, "chat box stops at 255 characters"))
+end)
+
 test("/ww export and import open the dialog", function()
 	local W = fresh()
 	local opened

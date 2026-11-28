@@ -22,28 +22,16 @@ local function setText(text)
 	scroll:SetVerticalScroll(0)
 end
 
-local function summary(r)
-	local parts = {}
-	if r.added > 0 then parts[#parts + 1] = ("%d new"):format(r.added) end
-	if r.updated > 0 then parts[#parts + 1] = ("%d already there"):format(r.updated) end
-	if #r.failed > 0 then parts[#parts + 1] = ("%d not understood"):format(#r.failed) end
-	if #parts == 0 then return "Nothing to import." end
-	return "Imported: " .. table.concat(parts, ", ") .. "."
-end
-
 local function runImport()
 	local book = toBook:GetChecked()
 	local r = ns.Import(box:GetText(), { book = book, tags = tags:GetText() })
-	local text = summary(r)
+	local text = ns.ImportSummary(r, book)
 	if #r.failed > 0 then
 		local first = r.failed[1]
 		text = text .. ("\nLine %d: %s"):format(first.line, first.reason)
 	end
 	result:SetText(text)
-	ns.Print(summary(r) .. ((r.added + r.updated) > 0 and " /ww undo takes it back." or ""))
-	for _, failure in ipairs(r.failed) do
-		print(("  line %d, \"%s\": %s"):format(failure.line, failure.text, failure.reason))
-	end
+	ns.ReportImport(r, book)
 	if r.added + r.updated > 0 then
 		ns.ShowWindow(book and "book" or "inbox")
 		if #r.failed == 0 then dialog:Hide() end

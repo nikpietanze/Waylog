@@ -1080,6 +1080,28 @@ function ns.Import(text, opts)
 	return result
 end
 
+-- "Imported into your book: 3 new, 1 already there."
+function ns.ImportSummary(r, book)
+	local parts = {}
+	if r.added > 0 then parts[#parts + 1] = ("%d new"):format(r.added) end
+	if r.updated > 0 then parts[#parts + 1] = ("%d already there"):format(r.updated) end
+	if #r.failed > 0 then parts[#parts + 1] = ("%d not understood"):format(#r.failed) end
+	if #parts == 0 then return "Nothing to import." end
+	return ("Imported into your %s: %s."):format(book and "book" or "inbox", table.concat(parts, ", "))
+end
+
+-- Prints how an import went, with each line that didn't work.
+function ns.ReportImport(r, book, typedInChat)
+	ns.Print(ns.ImportSummary(r, book) .. ((r.added + r.updated) > 0 and " /ww undo takes it back." or ""))
+	for _, failure in ipairs(r.failed) do
+		print(("  line %d, \"%s\": %s"):format(failure.line, failure.text, failure.reason))
+	end
+	if typedInChat and #r.failed > 0 then
+		ns.Print("The chat box stops at 255 characters. For a longer string, type /ww import on its own "
+			.. "and paste it into the window.")
+	end
+end
+
 -- Entries as /way lines, one per line, by zone and then name.
 function ns.ExportText(entries)
 	local list = {}

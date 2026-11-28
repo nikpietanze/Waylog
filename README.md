@@ -24,6 +24,8 @@ Waypoint books make you enter a spot by hand, even though you probably typed a `
 - **`/ww` works like `/way`.** It takes the same input (`/ww Elwynn Forest 42.1 65.3 Goldshire inn`) and saves the waypoint straight to your book, pointing your arrow at it too.
 - **Native look.** The window uses the client's own frame, tabs, scroll list, search box, filter dropdown and right-click menus, so it picks up Forever's art.
 
+The Book tab's footer has **Import** and **Export** buttons that open the same windows; Export copies what's shown, which is the whole book unless you've searched or filtered.
+
 Click a row to set its waypoint, Shift-click it to paste its `/way` line into chat, Ctrl-click to select it, or right-click it for everything else. The gear beside the close button holds import, export, routes, undo and options.
 
 ### Search
@@ -59,8 +61,9 @@ When TomTom restores its saved waypoints at login, new ones are imported quietly
 | `/ww [zone] x y [title]` | Set a waypoint like `/way` and save it to your book |
 | `/ww here [title]` | Save where you're standing |
 | `/ww inbox` / `/ww book` | Open a tab |
-| `/ww import` | Paste a Wayward string or a list of `/way` lines |
-| `/ww export` | Copy your whole book as a Wayward string (or `/way` lines) |
+| `/ww import` | Open a window to paste a Wayward string or a list of `/way` lines into |
+| `/ww import <string>` | Import a Wayward string (into your book) or `/way` lines (into your inbox) straight from chat. The chat box stops at 255 characters, so paste longer strings into the window |
+| `/ww export` | Open your whole book as a Wayward string, already selected for Ctrl-C (or tick "As /way lines") |
 | `/ww undo` | Undo the last dismiss, delete, save, tag or import |
 | `/ww list`, `local`, `arrow`, `block`, `reset` | Passed on to TomTom's `/way` |
 | `/ww options` | Open the options |

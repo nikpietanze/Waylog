@@ -91,6 +91,8 @@ function Widget:Click(button) self._scripts.OnClick(self, button or "LeftButton"
 function Widget:SetChecked(on) self._checked = on and true or false end
 function Widget:GetChecked() return self._checked or false end
 function Widget:GetParent() return self._parent end
+function Widget:HighlightText() self._highlighted = true end
+function Widget:SetFocus() self._focused = true end
 
 local menus = {} -- Every menu built, newest last.
 
@@ -503,9 +505,14 @@ local function buttonsByText(W)
 		if f.template == "UIPanelButtonTemplate" then buttons[#buttons + 1] = f end
 	end
 	return function(text)
+		local hidden
 		for _, b in ipairs(buttons) do
-			if b._text == text then return b end
+			if b._text == text then
+				if b:IsShown() and b._parent:IsShown() then return b end
+				hidden = hidden or b
+			end
 		end
+		return hidden
 	end
 end
 
@@ -720,6 +727,44 @@ test("more menu: import, export, route, undo", function()
 	eq(menu:find("Undo: imported 2 waypoints").sub.enabled, true)
 	menu:find("Undo: imported 2 waypoints").a()
 	eq(count(W.db.inbox), 1)
+end)
+
+test("the Book tab's Import and Export buttons open the dialog", function()
+	local W = fresh()
+	W.ns.SlashCommand("Elwynn 42 65 Inn")
+	W.ns.SlashCommand("Westfall 56 47 Hill")
+	open(W, "inbox")
+	local button = buttonsByText(W)
+	assert(not button("Import"):IsShown(), "not on the inbox")
+	W.ns.ShowWindow("book")
+	frameTick(W)
+	assert(button("Import"):IsShown() and button("Export"):IsShown())
+	button("Export")._scripts.OnEnter(button("Export"))
+
+	button("Export"):Click()
+	local box
+	for _, f in ipairs(W.created) do
+		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
+	end
+	assert(_G.WaywardShare:IsShown())
+	assert(box:GetText():find("^!WW1!"))
+	assert(box._focused and box._highlighted, "ready to Ctrl-C")
+	eq(#W.ns.ReadWaywardString(1, box:GetText():match("^!WW1!(.*)$")), 2)
+
+	W.search:SetText("hill")
+	button("Export"):Click()
+	eq(#W.ns.ReadWaywardString(1, box:GetText():match("^!WW1!(.*)$")), 1) -- Just what's shown.
+	W.search:SetText("")
+
+	button("Import"):Click()
+	assert(_G.WaywardShare:IsShown())
+	eq(box:GetText(), "")
+	assert(box._focused)
+
+	W.ctrl = true
+	rowTitled(W, "Inn"):Click()
+	W.ctrl = false
+	assert(not button("Import"):IsShown(), "selection buttons take their place")
 end)
 
 test("pasting a Wayward string ticks Save straight to my book", function()
