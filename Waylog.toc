@@ -7,6 +7,7 @@
 ## Category: Map & Minimap
 ## X-License: MIT
 ## X-Website: https://github.com/nikpietanze/Waylog
+## X-Curse-Project-ID: 1847674
 ## X-Category: Map & Minimap
 ## SavedVariables: WaylogDB
 ## OptionalDeps: TomTom
