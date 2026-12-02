@@ -1,6 +1,6 @@
 -- The import and export dialog. Import reads /way lines (from a guide, a
--- Wowhead comment or a friend) and Wayward strings into the inbox or book.
--- Export writes a Wayward string, which keeps notes, tags and icons, or /way
+-- Wowhead comment or a friend) and Waylog strings into the inbox or book.
+-- Export writes a Waylog string, which keeps notes, tags and icons, or /way
 -- lines anyone with TomTom can use.
 local _, ns = ...
 
@@ -10,7 +10,7 @@ local mode, exporting
 local bookTouched -- The player set "Save straight to my book" themselves.
 
 local EXPORT_HINT = {
-	string = "Ctrl-C copies it. Paste it into Wayward's Import (gear menu or /ww import) to get every "
+	string = "Ctrl-C copies it. Paste it into Waylog's Import (gear menu or /wl import) to get every "
 		.. "waypoint back with its name, note, tags and icon.",
 	lines = "Ctrl-C copies them. Anyone with TomTom can paste these into /ttpaste. Notes, tags and icons "
 		.. "aren't included.",
@@ -56,7 +56,7 @@ end
 
 local function create()
 	if dialog then return end
-	dialog = CreateFrame("Frame", "WaywardShare", UIParent, "ButtonFrameTemplate")
+	dialog = CreateFrame("Frame", "WaylogShare", UIParent, "ButtonFrameTemplate")
 	ButtonFrameTemplate_HidePortrait(dialog)
 	dialog:SetSize(440, 400)
 	dialog:SetFrameStrata("DIALOG")
@@ -69,7 +69,7 @@ local function create()
 	dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
 	dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
 	dialog:Hide()
-	tinsert(UISpecialFrames, "WaywardShare")
+	tinsert(UISpecialFrames, "WaylogShare")
 
 	hint = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	hint:SetPoint("TOPLEFT", 16, -32)
@@ -98,9 +98,9 @@ local function create()
 			pending = false
 			if typed then
 				result:SetText("")
-				-- A Wayward string is a saved book: it goes to the book
+				-- A Waylog string is a saved book: it goes to the book
 				-- unless the player said otherwise.
-				if mode == "import" and not bookTouched and self:GetText():find("!WW%d+!") then
+				if mode == "import" and not bookTouched and self:GetText():find("!WL%d+!") then
 					toBook:SetChecked(true)
 					updateTags()
 				end
@@ -190,7 +190,7 @@ function ns.OpenImport()
 	create()
 	mode = "import"
 	dialog:SetTitle("Import waypoints")
-	hint:SetText("Paste a Wayward string, or /way lines (one or more per line; a line without a zone uses "
+	hint:SetText("Paste a Waylog string, or /way lines (one or more per line; a line without a zone uses "
 		.. "the zone above it).")
 	primary:SetText("Import")
 	showControls(true)

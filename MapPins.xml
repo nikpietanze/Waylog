@@ -3,7 +3,7 @@
 	A waypoint on the world map. The map's pin pool makes these; the mixin
 	(MapPins.lua) builds the textures in OnLoad and handles the mouse.
 	-->
-	<Frame name="WaywardMapPinTemplate" mixin="WaywardMapPinMixin" enableMouse="true" virtual="true">
+	<Frame name="WaylogMapPinTemplate" mixin="WaylogMapPinMixin" enableMouse="true" virtual="true">
 		<Size x="18" y="18"/>
 	</Frame>
 </Ui>

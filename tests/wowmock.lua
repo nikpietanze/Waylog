@@ -1,4 +1,4 @@
--- A fake WoW Forever client: just enough API to load Wayward's logic files
+-- A fake WoW Forever client: just enough API to load Waylog's logic files
 -- (not the window) and drive them with slash commands, TomTom callbacks and
 -- events. Run the tests from the repo root.
 local M = {}
@@ -61,7 +61,7 @@ end
 M.continentOf, M.zoneRect = continentOf, zoneRect
 
 local function tocDeclares(root, file)
-	for line in io.lines(root .. "/Wayward.toc") do
+	for line in io.lines(root .. "/Waylog.toc") do
 		if line:gsub("\r", "") == file then return true end
 	end
 	return false
@@ -194,9 +194,9 @@ function M.install(root, savedDB, opts)
 	local slashProxy = {}
 	_G.SlashCmdList = setmetatable({}, { __index = slashProxy })
 	_G.hash_ChatTypeInfoList = {}
-	_G.SLASH_WAYWARDWAY1 = nil
+	_G.SLASH_WAYLOGWAY1 = nil
 	_G.TomTom = nil
-	_G.WaywardDB = savedDB
+	_G.WaylogDB = savedDB
 
 	if opts.tomtom then
 		local callbacks = {}
@@ -278,13 +278,13 @@ function M.install(root, savedDB, opts)
 
 	W.ns = {}
 	for _, file in ipairs(opts.files or M.FILES) do
-		assert(tocDeclares(root, file), file .. " is missing from Wayward.toc")
+		assert(tocDeclares(root, file), file .. " is missing from Waylog.toc")
 		local chunk = assert(loadfile(root .. "/" .. file))
-		chunk("Wayward", W.ns)
+		chunk("Waylog", W.ns)
 	end
-	W.fire("ADDON_LOADED", "Wayward")
+	W.fire("ADDON_LOADED", "Waylog")
 	W.fire("PLAYER_LOGIN")
-	W.db = _G.WaywardDB
+	W.db = _G.WaylogDB
 	W.printed = {}
 	return W
 end

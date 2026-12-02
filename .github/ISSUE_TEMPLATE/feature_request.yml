@@ -4,7 +4,7 @@ labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: 'Wayward aims to stay small: catch waypoints, keep a book of them. Check "Scope" in CONTRIBUTING.md before suggesting a big addition.'
+      value: 'Waylog aims to stay small: catch waypoints, keep a book of them. Check "Scope" in CONTRIBUTING.md before suggesting a big addition.'
   - type: textarea
     id: idea
     attributes:

@@ -11,32 +11,32 @@ Every `/way` you set lands in an inbox, so saving a waypoint to your book is one
 - **Select several.** Ctrl-click and Shift-click rows to save, tag, delete, export or route them together.
 - **Import and export.** Share your book as a string that keeps notes, tags and icons, or as `/way` lines for TomTom. Paste in a guide's or a Wowhead comment's `/way` lines and they're all caught.
 - **TomTom routes.** Set everything shown as TomTom waypoints at once.
-- **`/ww` works like `/way`** and saves straight to your book.
+- **`/wl` works like `/way`** and saves straight to your book.
 
 ## Works with
 
 - **TomTom** (recommended): catches `/way`, `/wayb`, `/ttpaste` and, if you like, waypoints other addons set.
 - **Other `/way` addons** like Waypoint Tracker or GaarGpsForever.
-- **No waypoint addon:** Wayward answers `/way` itself with Blizzard's map pin.
+- **No waypoint addon:** Waylog answers `/way` itself with Blizzard's map pin.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `/ww` | Open or close Wayward |
-| `/ww [zone] x y [title]` | Set a waypoint and save it to your book |
-| `/ww here [title]` | Save where you're standing |
-| `/ww import` | Paste a Wayward string or `/way` lines |
-| `/ww export` | Copy your whole book as a string |
-| `/ww undo` | Undo the last change |
-| `/ww options` | Settings |
-| `/ww status` | Info for bug reports |
+| `/wl` | Open or close Waylog |
+| `/wl [zone] x y [title]` | Set a waypoint and save it to your book |
+| `/wl here [title]` | Save where you're standing |
+| `/wl import` | Paste a Waylog string or `/way` lines |
+| `/wl export` | Copy your whole book as a string |
+| `/wl undo` | Undo the last change |
+| `/wl options` | Settings |
+| `/wl status` | Info for bug reports |
 
 ## Good to know
 
 - Your book is shared by all your characters. The inbox can clear waypoints you haven't set in a while (off by default).
-- The chat box stops at 255 characters, so paste long import strings into `/ww import`'s window.
+- The chat box stops at 255 characters, so paste long import strings into `/wl import`'s window.
 
 ## Bugs and ideas
 
-[GitHub Issues](https://github.com/nikpietanze/Wayward/issues). Include `/ww status` and any Lua errors.
+[GitHub Issues](https://github.com/nikpietanze/Waylog/issues). Include `/wl status` and any Lua errors.

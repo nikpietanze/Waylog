@@ -1,13 +1,13 @@
--- Options under Esc > Options > AddOns > Wayward, built from Blizzard's
+-- Options under Esc > Options > AddOns > Waylog, built from Blizzard's
 -- native settings controls so they're searchable and have a Defaults button.
 local _, ns = ...
 
 local category, layout
 
 local function register(key, varType, name, default, onChange)
-	local setting = Settings.RegisterAddOnSetting(category, "Wayward_" .. key, key, ns.db, varType, name, default)
+	local setting = Settings.RegisterAddOnSetting(category, "Waylog_" .. key, key, ns.db, varType, name, default)
 	if onChange then
-		Settings.SetOnValueChangedCallback("Wayward_" .. key, onChange)
+		Settings.SetOnValueChangedCallback("Waylog_" .. key, onChange)
 	end
 	return setting
 end
@@ -37,7 +37,7 @@ local function button(name, text, onClick, tooltip)
 end
 
 ns.OnLoad(function()
-	category, layout = Settings.RegisterVerticalLayoutCategory("Wayward")
+	category, layout = Settings.RegisterVerticalLayoutCategory("Waylog")
 	layout = layout or SettingsPanel:GetLayout(category)
 
 	header("Catch waypoints from")
@@ -67,7 +67,7 @@ ns.OnLoad(function()
 	slider("inboxMaxDays", "Clear old waypoints after", 0, 0, 90, 1, function(days)
 		if days == 0 then return "Never" end
 		return days == 1 and "1 day" or ("%d days"):format(days)
-	end, "Clear inbox waypoints you haven't set again in this many days, at login and when you open Wayward. "
+	end, "Clear inbox waypoints you haven't set again in this many days, at login and when you open Waylog. "
 		.. "They stay dismissed if TomTom restores them.")
 	checkbox("announce", "Announce in chat",
 		"Print a line in chat each time a new waypoint lands in the inbox.", false)
@@ -79,33 +79,33 @@ ns.OnLoad(function()
 		"Put your saved waypoints on the world map. Click a pin to set it, right-click for more.", true, refreshMap)
 	checkbox("mapInboxPins", "Show your inbox",
 		"Put inbox waypoints on the world map too, a little fainter.", false, refreshMap)
-	checkbox("mapButton", "Wayward button",
-		"A button on the world map that opens Wayward. Right-click it to choose what the map shows.", true,
+	checkbox("mapButton", "Waylog button",
+		"A button on the world map that opens Waylog. Right-click it to choose what the map shows.", true,
 		refreshMap)
 
 	header("Window")
 
-	checkbox("wwSetsWaypoint", "/ww also sets the waypoint",
-		"When you save with /ww, also point your arrow at it, like /way does.", true)
+	checkbox("wlSetsWaypoint", "/wl also sets the waypoint",
+		"When you save with /wl, also point your arrow at it, like /way does.", true)
 	checkbox("tooltips", "Tooltips", "Show details and click hints when you point at a waypoint.", true)
 
-	button("Open Wayward", "Open", function()
+	button("Open Waylog", "Open", function()
 		-- The options panel sits above the window, so close it first.
 		if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
 		ns.ShowWindow()
-	end, "Open the Wayward window. Same as typing /ww.")
+	end, "Open the Waylog window. Same as typing /wl.")
 	button("Clear inbox", "Clear", function()
-		StaticPopup_Show("WAYWARD_CONFIRM", "Dismiss every waypoint in your inbox?", nil, function()
+		StaticPopup_Show("WAYLOG_CONFIRM", "Dismiss every waypoint in your inbox?", nil, function()
 			local list = {}
 			for _, entry in pairs(ns.db.inbox) do list[#list + 1] = entry end
 			ns.DismissMany(list)
-			ns.Print("Cleared your inbox. /ww undo brings it back.")
+			ns.Print("Cleared your inbox. /wl undo brings it back.")
 		end)
 	end, "Dismiss every waypoint in the inbox. Your book isn't touched.")
 	button("Import waypoints", "Import", function()
 		if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
 		ns.OpenImport()
-	end, "Paste a Wayward string or a list of /way lines, from a guide or a friend. Same as /ww import.")
+	end, "Paste a Waylog string or a list of /way lines, from a guide or a friend. Same as /wl import.")
 
 	Settings.RegisterAddOnCategory(category)
 end)

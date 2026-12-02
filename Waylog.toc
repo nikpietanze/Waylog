@@ -1,0 +1,28 @@
+## Interface: 16001
+## Title: Waylog
+## Notes: Catches every /way you set into an inbox, so saving a waypoint to your book is one click. Your book shows on the world map, searches, sorts by distance, imports and exports /way lines. /wl works like /way.
+## Author: Waylog contributors
+## Version: @project-version@
+## IconTexture: Interface\Icons\INV_Misc_Map_01
+## Category: Map & Minimap
+## X-License: MIT
+## X-Website: https://github.com/nikpietanze/Waylog
+## X-Category: Map & Minimap
+## SavedVariables: WaylogDB
+## OptionalDeps: TomTom
+## AddonCompartmentFunc: Waylog_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Waylog_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Waylog_OnCompartmentLeave
+
+Templates.xml
+
+Core.lua
+Coords.lua
+Book.lua
+Providers.lua
+UI.lua
+Editor.lua
+Share.lua
+MapPins.lua
+MapPins.xml
+Options.lua

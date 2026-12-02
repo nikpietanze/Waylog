@@ -1,19 +1,19 @@
 -- Book (and optionally inbox) waypoints on the world map, through the map's
--- own data provider and pin system, plus a Wayward button on the map.
+-- own data provider and pin system, plus a Waylog button on the map.
 -- The pin template is in MapPins.xml, which loads after this file so the
 -- mixin exists when the template names it.
 local _, ns = ...
 
-local PIN_TEMPLATE = "WaywardMapPinTemplate"
+local PIN_TEMPLATE = "WaylogMapPinTemplate"
 local PIN_SIZE = 18
 
 local provider
 
 -- The pin mixin. MapCanvasPinMixin (SetPosition, scaling and the rest) is
--- merged in when the map loads, since it can load after Wayward.
-WaywardMapPinMixin = {}
+-- merged in when the map loads, since it can load after Waylog.
+WaylogMapPinMixin = {}
 
-function WaywardMapPinMixin:OnLoad()
+function WaylogMapPinMixin:OnLoad()
 	self:SetSize(PIN_SIZE, PIN_SIZE)
 	if self.UseFrameLevelType then self:UseFrameLevelType("PIN_FRAME_LEVEL_AREA_POI") end
 	if self.SetScalingLimits then self:SetScalingLimits(1, 1.0, 1.2) end
@@ -24,28 +24,28 @@ function WaywardMapPinMixin:OnLoad()
 	self.highlight:SetColorTexture(1, 1, 1, 0.25)
 end
 
-function WaywardMapPinMixin:OnAcquired(entry, x, y, inInbox)
+function WaylogMapPinMixin:OnAcquired(entry, x, y, inInbox)
 	self.entry, self.inInbox = entry, inInbox
 	self:SetPosition(x, y)
 	ns.EntryTexture(self.icon, entry, inInbox)
 	self.icon:SetAlpha(inInbox and 0.7 or 1)
 end
 
-function WaywardMapPinMixin:OnReleased()
+function WaylogMapPinMixin:OnReleased()
 	self.entry = nil
 	if MapCanvasPinMixin and MapCanvasPinMixin.OnReleased then MapCanvasPinMixin.OnReleased(self) end
 end
 
 -- Pins pass right-clicks through to the map (to zoom out) by default, set
 -- with SetPassThroughButtons, which is protected: from an addon it's blocked
--- in combat. Wayward's pins keep their right-click for their menu, so skip it.
-function WaywardMapPinMixin:CheckMouseButtonPassthrough() end
+-- in combat. Waylog's pins keep their right-click for their menu, so skip it.
+function WaylogMapPinMixin:CheckMouseButtonPassthrough() end
 
-function WaywardMapPinMixin:ShouldMouseButtonBePassthrough()
+function WaylogMapPinMixin:ShouldMouseButtonBePassthrough()
 	return false
 end
 
-function WaywardMapPinMixin:OnMouseEnter()
+function WaylogMapPinMixin:OnMouseEnter()
 	if not self.entry then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	ns.FillTooltip(GameTooltip, self.entry, {
@@ -53,11 +53,11 @@ function WaywardMapPinMixin:OnMouseEnter()
 		{ "Shift-click", "Link in chat" },
 		{ "Right-click", "More" },
 	})
-	GameTooltip:AddLine(self.inInbox and "In your Wayward inbox" or "In your Wayward book", 0.5, 0.5, 0.5)
+	GameTooltip:AddLine(self.inInbox and "In your Waylog inbox" or "In your Waylog book", 0.5, 0.5, 0.5)
 	GameTooltip:Show()
 end
 
-function WaywardMapPinMixin:OnMouseLeave()
+function WaylogMapPinMixin:OnMouseLeave()
 	GameTooltip:Hide()
 end
 
@@ -75,26 +75,26 @@ local function pinMenu(pin)
 			root:CreateButton("Edit...", function() ns.OpenEditor(entry) end)
 		end
 		root:CreateButton("Link in chat", function() ns.LinkInChat(entry) end)
-		root:CreateButton("Open in Wayward", function()
+		root:CreateButton("Open in Waylog", function()
 			ns.ShowWindow(inInbox and "inbox" or "book")
 		end)
 		root:CreateDivider()
 		if inInbox then
 			root:CreateButton("Dismiss", function()
 				ns.Dismiss(entry.key)
-				ns.Print(("Dismissed %s. /ww undo brings it back."):format(ns.Describe(entry)))
+				ns.Print(("Dismissed %s. /wl undo brings it back."):format(ns.Describe(entry)))
 			end)
 		else
 			root:CreateButton(RED_FONT_COLOR:WrapTextInColorCode("Delete"), function()
 				ns.Delete(entry.key)
-				ns.Print(("Deleted %s. /ww undo brings it back."):format(ns.Describe(entry)))
+				ns.Print(("Deleted %s. /wl undo brings it back."):format(ns.Describe(entry)))
 			end)
 		end
 	end)
 end
 
 -- The map's own OnClick calls this, after its global pin handlers.
-function WaywardMapPinMixin:OnMouseClickAction(button)
+function WaylogMapPinMixin:OnMouseClickAction(button)
 	if not self.entry then return end
 	if button == "RightButton" then
 		pinMenu(self)
@@ -175,7 +175,7 @@ end
 
 local function createMapButton()
 	-- Like the map's own corner buttons: a child of the map, in the HIGH strata.
-	mapButton = CreateFrame("Button", "WaywardWorldMapButton", WorldMapFrame)
+	mapButton = CreateFrame("Button", "WaylogWorldMapButton", WorldMapFrame)
 	mapButton:SetSize(32, 32)
 	mapButton:SetFrameStrata("HIGH")
 	mapButton.background = mapButton:CreateTexture(nil, "BACKGROUND")
@@ -195,7 +195,7 @@ local function createMapButton()
 	mapButton:SetScript("OnClick", function(_, button)
 		if button == "RightButton" then
 			MenuUtil.CreateContextMenu(mapButton, function(_, root)
-				root:CreateTitle("Wayward on the map")
+				root:CreateTitle("Waylog on the map")
 				root:CreateCheckbox("Book", function() return ns.db.mapPins end, function()
 					ns.db.mapPins = not ns.db.mapPins
 					ns.RefreshMap()
@@ -213,8 +213,8 @@ local function createMapButton()
 	end)
 	mapButton:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText("Wayward")
-		GameTooltip:AddDoubleLine("Click", "Open Wayward", 1, 0.82, 0, 1, 1, 1)
+		GameTooltip:SetText("Waylog")
+		GameTooltip:AddDoubleLine("Click", "Open Waylog", 1, 0.82, 0, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Right-click", "Choose what the map shows", 1, 0.82, 0, 1, 1, 1)
 		GameTooltip:Show()
 	end)
@@ -228,7 +228,7 @@ local function attach()
 		return
 	end
 	for key, value in pairs(MapCanvasPinMixin or {}) do
-		if WaywardMapPinMixin[key] == nil then WaywardMapPinMixin[key] = value end
+		if WaylogMapPinMixin[key] == nil then WaylogMapPinMixin[key] = value end
 	end
 	provider = makeProvider()
 	WorldMapFrame:AddDataProvider(provider)

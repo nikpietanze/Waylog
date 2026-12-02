@@ -1,4 +1,4 @@
--- The Wayward window: an Inbox tab of caught waypoints and a Book tab of
+-- The Waylog window: an Inbox tab of caught waypoints and a Book tab of
 -- saved ones, built from the client's own templates (ButtonFrameTemplate,
 -- TabSystem, ScrollBox, SearchBox, filter dropdown and context menus) so it
 -- picks up Forever's art.
@@ -27,7 +27,7 @@ local anchor -- Key of the last row Ctrl-clicked, for Shift-click ranges.
 local here -- Where the player was at the last redraw (ns.Here()).
 local flashTimer, ticker
 
-StaticPopupDialogs.WAYWARD_CONFIRM = {
+StaticPopupDialogs.WAYLOG_CONFIRM = {
 	text = "%s",
 	button1 = YES,
 	button2 = NO,
@@ -43,7 +43,7 @@ local function popupEditBox(dialog)
 	return dialog and (dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox or dialog.EditBox)
 end
 
-StaticPopupDialogs.WAYWARD_TAGS = {
+StaticPopupDialogs.WAYLOG_TAGS = {
 	text = "%s",
 	button1 = ACCEPT,
 	button2 = CANCEL,
@@ -65,7 +65,7 @@ StaticPopupDialogs.WAYWARD_TAGS = {
 }
 
 local function confirm(text, action)
-	StaticPopup_Show("WAYWARD_CONFIRM", text, nil, action)
+	StaticPopup_Show("WAYLOG_CONFIRM", text, nil, action)
 end
 
 local function setIcon(texture, atlas, file)
@@ -192,7 +192,7 @@ end
 
 local function tag(list)
 	if #list == 0 then return end
-	StaticPopup_Show("WAYWARD_TAGS", ("Add tags to %s (separate with commas):"):format(
+	StaticPopup_Show("WAYLOG_TAGS", ("Add tags to %s (separate with commas):"):format(
 		#list == 1 and (list[1].title or list[1].zone or "this waypoint") or plural(#list, "waypoint")), nil,
 		function(text) done(ns.AddTags(list, text)) end)
 end
@@ -619,7 +619,7 @@ end
 
 local EMPTY = {
 	inbox = "Nothing caught yet.\n\nUse /way like you always do,\nand your waypoints show up here.",
-	book = "Your book is empty.\n\nSave waypoints from the Inbox,\nor use /ww like /way to save one directly.",
+	book = "Your book is empty.\n\nSave waypoints from the Inbox,\nor use /wl like /way to save one directly.",
 	filtered = "Nothing matches.\n\nClear the search or filters to see everything.",
 }
 
@@ -1003,7 +1003,7 @@ end
 local function create()
 	if frame then return end
 
-	frame = CreateFrame("Frame", "WaywardFrame", UIParent, "ButtonFrameTemplate")
+	frame = CreateFrame("Frame", "WaylogFrame", UIParent, "ButtonFrameTemplate")
 	frame:SetToplevel(true)
 	frame:SetClampedToScreen(true)
 	frame:SetMovable(true)
@@ -1016,11 +1016,11 @@ local function create()
 		self:StopMovingOrSizing()
 		savePosition()
 	end)
-	frame:SetTitle("Wayward")
+	frame:SetTitle("Waylog")
 	frame:SetPortraitToAsset(PORTRAIT)
 	restorePosition()
 	frame:Hide()
-	tinsert(UISpecialFrames, "WaywardFrame")
+	tinsert(UISpecialFrames, "WaylogFrame")
 
 	local resize = CreateFrame("Button", nil, frame, "PanelResizeButtonTemplate")
 	resize:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -1092,9 +1092,9 @@ local function create()
 	local view = CreateScrollBoxListLinearView()
 	view:SetElementFactory(function(factory, data)
 		if data.header then
-			factory("WaywardHeaderTemplate", initHeader)
+			factory("WaylogHeaderTemplate", initHeader)
 		else
-			factory("WaywardRowTemplate", initRow)
+			factory("WaylogRowTemplate", initRow)
 		end
 	end)
 	view:SetElementExtentCalculator(function(_, data)
@@ -1136,13 +1136,13 @@ local function create()
 		button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
 	footerTooltip(footer.import, "Import", function()
-		return "Paste a Wayward string from a friend or a backup, or a list of /way lines from a guide."
+		return "Paste a Waylog string from a friend or a backup, or a list of /way lines from a guide."
 	end)
 	footerTooltip(footer.export, "Export", function()
 		if #shown == ns.Count("book") then
-			return ("Copy your whole book (%d) as a Wayward string, with names, notes, tags and icons."):format(#shown)
+			return ("Copy your whole book (%d) as a Waylog string, with names, notes, tags and icons."):format(#shown)
 		end
-		return ("Copy the %d waypoints shown as a Wayward string. Clear the search and filters to export "
+		return ("Copy the %d waypoints shown as a Waylog string. Clear the search and filters to export "
 			.. "the whole book."):format(#shown)
 	end)
 	footer.tag = footerButton("Tag...", 92, function() tag(selectionList()) end)
@@ -1236,9 +1236,9 @@ ns.Actions = {
 	flash = flash,
 }
 
--- Key binding (Esc > Options > Keybindings > AddOns > Wayward).
-BINDING_HEADER_WAYWARD = "Wayward"
-BINDING_NAME_WAYWARD_TOGGLE = "Open or close Wayward"
-function Wayward_Toggle()
+-- Key binding (Esc > Options > Keybindings > AddOns > Waylog).
+BINDING_HEADER_WAYLOG = "Waylog"
+BINDING_NAME_WAYLOG_TOGGLE = "Open or close Waylog"
+function Waylog_Toggle()
 	ns.ToggleWindow()
 end

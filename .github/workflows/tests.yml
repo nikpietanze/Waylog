@@ -18,6 +18,6 @@ jobs:
       - name: Syntax check
         run: for f in *.lua tests/*.lua; do luac5.1 -p "$f"; done
       - name: Logic tests
-        run: lua5.1 tests/test_wayward.lua .
+        run: lua5.1 tests/test_waylog.lua .
       - name: Window smoke tests
         run: lua5.1 tests/test_ui.lua .

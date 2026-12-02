@@ -1,9 +1,9 @@
 -- Where waypoints come from and where they go.
 --
--- Catching: with TomTom, Wayward listens to TomTom's WaypointAdded callback,
+-- Catching: with TomTom, Waylog listens to TomTom's WaypointAdded callback,
 -- which tells /way, /wayb and other addons' waypoints apart. Without TomTom,
 -- it hooks whichever addon owns /way (Waypoint Tracker and others) and reads
--- the same text that addon got. When nothing owns /way, Wayward answers it
+-- the same text that addon got. When nothing owns /way, Waylog answers it
 -- itself with Blizzard map pins. Map pins are caught from
 -- USER_WAYPOINT_UPDATED either way.
 --
@@ -11,7 +11,7 @@
 local _, ns = ...
 
 local QUIET_SECONDS = 10 -- How long after login TomTom may still be restoring waypoints.
-local OWN_PIN_SECONDS = 2 -- Map pin events this soon after Wayward set a waypoint are its own.
+local OWN_PIN_SECONDS = 2 -- Map pin events this soon after Waylog set a waypoint are its own.
 
 local captureMode = "nothing yet"
 local ignorePinsUntil = 0
@@ -24,7 +24,7 @@ end
 local function sourceFor(from)
 	if from == "TomTom/way" then return "way" end
 	if from == "TomTom/wayb" then return "wayb" end
-	if from == "Wayward" then return nil end
+	if from == "Waylog" then return nil end
 	return "addon"
 end
 
@@ -100,7 +100,7 @@ local hookedSlash = {}
 
 local function hookSlash(command, handler)
 	local key = ns.SlashKeyFor(command)
-	if not key or key == "WAYWARD" or key == "WAYWARDWAY" then return nil end
+	if not key or key == "WAYLOG" or key == "WAYLOGWAY" then return nil end
 	if not hookedSlash[key] then
 		hooksecurefunc(SlashCmdList, key, handler)
 		hookedSlash[key] = command
@@ -128,7 +128,7 @@ end
 local function ownWay(text)
 	local result = ns.Parse(text)
 	if result.kind ~= "point" then
-		ns.Print((ns.ParseErrorText(result):gsub("/ww", "/way")))
+		ns.Print((ns.ParseErrorText(result):gsub("/wl", "/way")))
 		return
 	end
 	local ok, reason = ns.Go(result)
@@ -138,7 +138,7 @@ end
 
 -- Without TomTom, follow whichever addon answers /way. Addons register their
 -- commands at different times, so this runs more than once. On the last
--- pass, if nothing has claimed /way, Wayward takes it.
+-- pass, if nothing has claimed /way, Waylog takes it.
 local function hookWayCommands(lastPass)
 	if realTomTom() then return end
 
@@ -147,7 +147,7 @@ local function hookWayCommands(lastPass)
 		ns.standInHooked = true
 		hooksecurefunc(TomTom, "AddWaypoint", function(_, map, x, y, opts)
 			opts = opts or {}
-			if opts.from == "Wayward" then return end
+			if opts.from == "Waylog" then return end
 			ns.CatchPoint({ map = map, x = x, y = y, title = opts.title, via = opts.from }, "addon")
 		end)
 	end
@@ -157,9 +157,9 @@ local function hookWayCommands(lastPass)
 	if way then
 		captureMode = ("the /way command (%s)"):format(way)
 	elseif lastPass then
-		SLASH_WAYWARDWAY1 = "/way"
-		SlashCmdList.WAYWARDWAY = ownWay
-		captureMode = "Wayward's own /way"
+		SLASH_WAYLOGWAY1 = "/way"
+		SlashCmdList.WAYLOGWAY = ownWay
+		captureMode = "Waylog's own /way"
 	else
 		captureMode = "no /way command found"
 	end
@@ -214,7 +214,7 @@ function ns.Go(entry)
 	if hasTomTom() then
 		local ok = pcall(TomTom.AddWaypoint, TomTom, entry.map, entry.x, entry.y, {
 			title = entry.title or ns.Describe(entry),
-			from = "Wayward",
+			from = "Waylog",
 			minimap = true,
 			world = true,
 			crazy = true,

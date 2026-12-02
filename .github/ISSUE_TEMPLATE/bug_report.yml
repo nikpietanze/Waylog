@@ -19,8 +19,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Wayward version
-      description: Shown by `/ww status`.
+      label: Waylog version
+      description: Shown by `/wl status`.
   - type: textarea
     id: errors
     attributes:

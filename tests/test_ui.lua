@@ -34,7 +34,7 @@ local function count(list)
 end
 
 -- Stand-in widgets: every method (a capitalized key) exists. The ones
--- Wayward reads back (text, shown state, points, scripts) keep real state.
+-- Waylog reads back (text, shown state, points, scripts) keep real state.
 -- Lowercase keys are plain fields, nil until set, like on real frames.
 local noop = function() end
 local Widget = {}
@@ -233,7 +233,7 @@ local function installUI(W)
 			W.settings[key] = s
 			return s
 		end,
-		SetOnValueChangedCallback = function(variable, fn) W.settings[variable:gsub("^Wayward_", "")].onChange = fn end,
+		SetOnValueChangedCallback = function(variable, fn) W.settings[variable:gsub("^Waylog_", "")].onChange = fn end,
 		CreateCheckbox = function() return {} end,
 		CreateSlider = function() return {} end,
 		CreateSliderOptions = function()
@@ -283,9 +283,9 @@ local function installUI(W)
 		self.provider:OnMapChanged()
 	end
 	function map:AcquirePin(template, ...)
-		assert(template == "WaywardMapPinTemplate")
+		assert(template == "WaylogMapPinTemplate")
 		local pin = widget("Frame", self)
-		for k, v in pairs(_G.WaywardMapPinMixin) do pin[k] = v end
+		for k, v in pairs(_G.WaylogMapPinMixin) do pin[k] = v end
 		pin:OnLoad()
 		pin:OnAcquired(...)
 		self.pins[#self.pins + 1] = pin
@@ -312,7 +312,7 @@ end
 local function frameTick(W) W.advance(0) end
 
 local function rows(W)
-	return _G.WaywardFrame and W.box.rows or {}
+	return _G.WaylogFrame and W.box.rows or {}
 end
 
 local function open(W, tab)
@@ -336,7 +336,7 @@ print("Window")
 test("opens empty with a hint", function()
 	local W = fresh()
 	open(W)
-	assert(WaywardFrame:IsShown())
+	assert(WaylogFrame:IsShown())
 	eq(#rows(W), 0)
 	eq(W.tabs.selected, 1)
 	eq(W.tabs.buttons[1].label, "Inbox")
@@ -349,7 +349,7 @@ test("lists caught waypoints and updates as they arrive", function()
 	W.tomtomWay(1436, 0.56, 0.47, "Sentinel Hill")
 	frameTick(W)
 	eq(#rows(W), 2)
-	eq(rows(W)[1].template, "WaywardRowTemplate")
+	eq(rows(W)[1].template, "WaylogRowTemplate")
 	eq(W.tabs.buttons[1].label, "Inbox (2)")
 	eq(W.db.unseen, 0) -- Seen while the inbox is open.
 end)
@@ -374,7 +374,7 @@ test("clicking a row sets the waypoint, shift-click links it", function()
 	local added = #W.tomtomAdded
 	rowTitled(W, "Goldshire inn"):Click("LeftButton")
 	eq(#W.tomtomAdded, added + 1)
-	eq(W.tomtomAdded[#W.tomtomAdded].from, "Wayward")
+	eq(W.tomtomAdded[#W.tomtomAdded].from, "Waylog")
 	W.shift = true
 	rowTitled(W, "Goldshire inn"):Click("LeftButton")
 	eq(W.chat, "/way Elwynn Forest 42.1 65.3 Goldshire inn")
@@ -410,7 +410,7 @@ test("save and edit from the inbox", function()
 	open(W)
 	rowTitled(W, "Goldshire inn"):Click("RightButton")
 	menus[#menus]:find("Save and edit..."):a()
-	local editor = _G.WaywardEditor
+	local editor = _G.WaylogEditor
 	assert(editor:IsShown())
 	local boxes = {}
 	for _, f in ipairs(W.created) do
@@ -440,7 +440,7 @@ test("book tab groups by zone and collapses", function()
 	eq(W.tabs.selected, 2)
 	local r = rows(W)
 	eq(#r, 5)
-	eq(r[1].template, "WaywardHeaderTemplate")
+	eq(r[1].template, "WaylogHeaderTemplate")
 	eq(r[1].data.zone, "Elwynn Forest")
 	r[1].frame:Click()
 	frameTick(W)
@@ -455,7 +455,7 @@ test("book row buttons edit and delete", function()
 	frameTick(W)
 	local row = rowTitled(W, "Inn")
 	row.first:Click()
-	assert(_G.WaywardEditor:IsShown())
+	assert(_G.WaylogEditor:IsShown())
 	row.second:Click()
 	eq(count(W.db.book), 0)
 	row:Click("RightButton")
@@ -519,7 +519,7 @@ end
 local function statusLine()
 	for i = #fonts, 1, -1 do
 		local f = fonts[i]
-		if f._parent == WaywardFrame and f._font == "GameFontDisableSmall" then return f._text end
+		if f._parent == WaylogFrame and f._font == "GameFontDisableSmall" then return f._text end
 	end
 end
 
@@ -549,7 +549,7 @@ test("footer buttons act at once and can be undone", function()
 	W.x, W.y = 0.8, 0.2
 	button("Add my location"):Click()
 	eq(count(W.db.book), 1)
-	assert(_G.WaywardEditor:IsShown())
+	assert(_G.WaylogEditor:IsShown())
 end)
 
 test("ctrl-click selects, shift-click selects a range, the footer acts on the selection", function()
@@ -687,7 +687,7 @@ test("more menu: import, export, route, undo", function()
 	open(W)
 	local more
 	for _, f in ipairs(W.created) do
-		if f._kind == "Button" and f.icon and f.highlight and f._parent == WaywardFrame and not f.template then more = f end
+		if f._kind == "Button" and f.icon and f.highlight and f._parent == WaylogFrame and not f.template then more = f end
 	end
 	assert(more, "more button")
 	more._scripts.OnEnter(more)
@@ -699,14 +699,14 @@ test("more menu: import, export, route, undo", function()
 	eq(#W.tomtomAdded, added + 1)
 
 	menu:find("Export 1 shown...").a()
-	local share = _G.WaywardShare
+	local share = _G.WaylogShare
 	assert(share:IsShown())
 	local box, asLines
 	for _, f in ipairs(W.created) do
 		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
 		if f.template == "UICheckButtonTemplate" and f._scripts.OnClick and f:IsShown() then asLines = f end
 	end
-	assert(box:GetText():find("^!WW1!"), "a Wayward string by default")
+	assert(box:GetText():find("^!WL1!"), "a Waylog string by default")
 	asLines:SetChecked(true)
 	asLines:Click()
 	eq(box:GetText(), "/way Elwynn Forest 42.1 65.3 Goldshire inn")
@@ -746,18 +746,18 @@ test("the Book tab's Import and Export buttons open the dialog", function()
 	for _, f in ipairs(W.created) do
 		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
 	end
-	assert(_G.WaywardShare:IsShown())
-	assert(box:GetText():find("^!WW1!"))
+	assert(_G.WaylogShare:IsShown())
+	assert(box:GetText():find("^!WL1!"))
 	assert(box._focused and box._highlighted, "ready to Ctrl-C")
-	eq(#W.ns.ReadWaywardString(1, box:GetText():match("^!WW1!(.*)$")), 2)
+	eq(#W.ns.ReadWaylogString(1, box:GetText():match("^!WL1!(.*)$")), 2)
 
 	W.search:SetText("hill")
 	button("Export"):Click()
-	eq(#W.ns.ReadWaywardString(1, box:GetText():match("^!WW1!(.*)$")), 1) -- Just what's shown.
+	eq(#W.ns.ReadWaylogString(1, box:GetText():match("^!WL1!(.*)$")), 1) -- Just what's shown.
 	W.search:SetText("")
 
 	button("Import"):Click()
-	assert(_G.WaywardShare:IsShown())
+	assert(_G.WaylogShare:IsShown())
 	eq(box:GetText(), "")
 	assert(box._focused)
 
@@ -767,7 +767,7 @@ test("the Book tab's Import and Export buttons open the dialog", function()
 	assert(not button("Import"):IsShown(), "selection buttons take their place")
 end)
 
-test("pasting a Wayward string ticks Save straight to my book", function()
+test("pasting a Waylog string ticks Save straight to my book", function()
 	local W = fresh()
 	local text = W.ns.ExportString({ { map = 1436, x = 0.5, y = 0.5, key = "k", title = "Hill", icon = "rare" } })
 	W.ns.OpenImport()
@@ -781,7 +781,7 @@ test("pasting a Wayward string ticks Save straight to my book", function()
 	box._scripts.OnTextChanged(box, true)
 	box._scripts.OnTextChanged(box, true) -- A paste fires it more than once.
 	frameTick(W)
-	assert(check:GetChecked(), "ticked for a Wayward string")
+	assert(check:GetChecked(), "ticked for a Waylog string")
 	buttonsByText(W)("Import"):Click()
 	eq(W.db.book[W.ns.Key(1436, 0.5, 0.5)].icon, "rare")
 
@@ -804,7 +804,7 @@ test("import straight to the book with tags", function()
 	for _, f in ipairs(W.created) do
 		if f._kind == "EditBox" and f._parent and f._parent.template == "UIPanelScrollFrameTemplate" then box = f end
 		if f.template == "UICheckButtonTemplate" and f:IsShown() then check = f end
-		if f.template == "InputBoxTemplate" and f._parent == _G.WaywardShare.Inset then tags = f end
+		if f.template == "InputBoxTemplate" and f._parent == _G.WaylogShare.Inset then tags = f end
 	end
 	box:SetText("/way Westfall 56 47 Sentinel Hill /way 40 40 Mill")
 	check:SetChecked(true)
@@ -813,8 +813,8 @@ test("import straight to the book with tags", function()
 	tags._scripts.OnEnterPressed(tags)
 	eq(count(W.db.book), 2)
 	eq(W.ns.TagText(W.db.book[W.ns.Key(1436, 0.4, 0.4)]), "westfall, todo")
-	assert(not _G.WaywardShare:IsShown())
-	assert(WaywardFrame:IsShown())
+	assert(not _G.WaylogShare:IsShown())
+	assert(WaylogFrame:IsShown())
 	eq(W.db.tab, "book")
 end)
 
@@ -851,14 +851,14 @@ test("editor picks an icon", function()
 	W.ns.OpenEditor(entry)
 	local picks = {}
 	for _, f in ipairs(W.created) do
-		if f._kind == "Button" and f.selected and f._parent == _G.WaywardEditor.Inset then picks[#picks + 1] = f end
+		if f._kind == "Button" and f.selected and f._parent == _G.WaylogEditor.Inset then picks[#picks + 1] = f end
 	end
 	eq(#picks, #W.ns.ICONS + 1)
 	picks[3]:Click() -- The second icon: circle.
 	picks[3]._scripts.OnEnter(picks[3])
 	local boxes = {}
 	for _, f in ipairs(W.created) do
-		if f.template == "InputBoxTemplate" and f._parent == _G.WaywardEditor.Inset then boxes[#boxes + 1] = f end
+		if f.template == "InputBoxTemplate" and f._parent == _G.WaylogEditor.Inset then boxes[#boxes + 1] = f end
 	end
 	boxes[1]._scripts.OnEnterPressed(boxes[1])
 	eq(entry.icon, "circle")
@@ -919,13 +919,13 @@ test("map pins set waypoints, link and open menus", function()
 	eq(#map.pins, 1)
 end)
 
-test("the map button opens Wayward and picks what the map shows", function()
+test("the map button opens Waylog and picks what the map shows", function()
 	local W = fresh()
-	local button = _G.WaywardWorldMapButton
+	local button = _G.WaylogWorldMapButton
 	assert(button, "map button")
 	button._scripts.OnEnter(button)
 	button:Click("LeftButton")
-	assert(WaywardFrame:IsShown())
+	assert(WaylogFrame:IsShown())
 	button:Click("RightButton")
 	menus[#menus]:find("Inbox").b()
 	eq(W.db.mapInboxPins, true)
@@ -968,10 +968,10 @@ test("closing hides the editor and toggles", function()
 	open(W, "book")
 	W.ns.OpenEditor(select(2, next(W.db.book)))
 	W.ns.ToggleWindow()
-	assert(not WaywardFrame:IsShown())
-	assert(not _G.WaywardEditor:IsShown())
-	Wayward_Toggle()
-	assert(WaywardFrame:IsShown())
+	assert(not WaylogFrame:IsShown())
+	assert(not _G.WaylogEditor:IsShown())
+	Waylog_Toggle()
+	assert(WaylogFrame:IsShown())
 end)
 
 print("Options and compartment")
@@ -979,7 +979,7 @@ print("Options and compartment")
 test("every option is registered with its default", function()
 	local W = fresh()
 	for _, key in ipairs({ "catchWay", "catchWayback", "catchPins", "catchAddons", "skipSaved", "mergeNearby",
-		"inboxLimit", "inboxMaxDays", "announce", "mapPins", "mapInboxPins", "mapButton", "wwSetsWaypoint",
+		"inboxLimit", "inboxMaxDays", "announce", "mapPins", "mapInboxPins", "mapButton", "wlSetsWaypoint",
 		"tooltips" }) do
 		assert(W.settings[key], key .. " missing")
 	end
@@ -996,27 +996,27 @@ test("option buttons", function()
 	W.tomtomWay(1429, 0.5, 0.5)
 	for _, init in ipairs(W.layout.initializers) do
 		if init.name == "Clear inbox" then init.onClick() end
-		if init.name == "Open Wayward" then init.onClick() end
+		if init.name == "Open Waylog" then init.onClick() end
 		if init.name == "Import waypoints" then init.onClick() end
 	end
-	assert(_G.WaywardShare:IsShown())
+	assert(_G.WaylogShare:IsShown())
 	W.popup.accept()
 	eq(count(W.db.inbox), 0)
-	assert(WaywardFrame:IsShown())
+	assert(WaylogFrame:IsShown())
 	W.ns.SlashCommand("options")
 	eq(W.openedCategory, 77)
 end)
 
 test("compartment", function()
 	local W = fresh()
-	Wayward_OnCompartmentEnter(nil, widget("Button"))
-	Wayward_OnCompartmentLeave()
-	Wayward_OnCompartmentClick(nil, "LeftButton")
-	assert(WaywardFrame:IsShown())
-	Wayward_OnCompartmentClick(nil, "RightButton")
+	Waylog_OnCompartmentEnter(nil, widget("Button"))
+	Waylog_OnCompartmentLeave()
+	Waylog_OnCompartmentClick(nil, "LeftButton")
+	assert(WaylogFrame:IsShown())
+	Waylog_OnCompartmentClick(nil, "RightButton")
 	eq(W.openedCategory, 77)
 	W.ns.SlashCommand("")
-	assert(not WaywardFrame:IsShown())
+	assert(not WaylogFrame:IsShown())
 	W.ns.SlashCommand("help")
 end)
 

@@ -1,4 +1,4 @@
-package-as: Wayward
+package-as: Waylog
 
 manual-changelog:
   filename: CHANGELOG.md

@@ -93,7 +93,7 @@ end
 
 local function create()
 	if editor then return end
-	editor = CreateFrame("Frame", "WaywardEditor", UIParent, "ButtonFrameTemplate")
+	editor = CreateFrame("Frame", "WaylogEditor", UIParent, "ButtonFrameTemplate")
 	ButtonFrameTemplate_HidePortrait(editor)
 	editor:SetSize(340, 330)
 	editor:SetFrameStrata("DIALOG")
@@ -106,7 +106,7 @@ local function create()
 	editor:SetScript("OnDragStop", editor.StopMovingOrSizing)
 	editor:SetTitle("Edit waypoint")
 	editor:Hide()
-	tinsert(UISpecialFrames, "WaywardEditor")
+	tinsert(UISpecialFrames, "WaylogEditor")
 
 	place = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	place:SetPoint("TOPLEFT", 16, -34)

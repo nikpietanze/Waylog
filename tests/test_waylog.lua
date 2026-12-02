@@ -1,5 +1,5 @@
 -- Behavior tests against the fake client in wowmock.lua.
--- Usage: lua5.1 tests/test_wayward.lua [repo root]
+-- Usage: lua5.1 tests/test_waylog.lua [repo root]
 local root = arg[1] or "."
 package.path = root .. "/tests/?.lua;" .. package.path
 local mock = require("wowmock")
@@ -247,13 +247,13 @@ test("turning a source off stops catching it", function()
 	eq(count(W.db.inbox), 0)
 end)
 
-test("Wayward's own waypoints aren't caught", function()
+test("Waylog's own waypoints aren't caught", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	W.ns.SlashCommand("Westfall 56 47 Sentinel Hill")
 	eq(count(W.db.inbox), 0)
 	eq(#W.tomtomAdded, 1)
-	eq(W.tomtomAdded[1].from, "Wayward")
+	eq(W.tomtomAdded[1].from, "Waylog")
 end)
 
 test("spots already in the book stay out of the inbox", function()
@@ -363,7 +363,7 @@ test("an addon that registers /way late is still followed", function()
 	W.advance(3)
 	W.slash("LATEWAY", "Wetlands 10 60")
 	eq(only(W.db.inbox).map, 1437)
-	eq(SlashCmdList.WAYWARDWAY, nil)
+	eq(SlashCmdList.WAYLOGWAY, nil)
 	_G.SLASH_LATEWAY1 = nil
 end)
 
@@ -374,35 +374,35 @@ test("a /way registered late is found after the chat box has run commands", func
 	W.importSlash() -- The player typed some other slash command.
 	assert(rawget(SlashCmdList, "LATEWAY") == nil)
 	W.advance(3)
-	eq(_G.SLASH_WAYWARDWAY1, nil)
+	eq(_G.SLASH_WAYLOGWAY1, nil)
 	settle(W)
 	W.slash("LATEWAY", "Wetlands 10 60")
 	eq(only(W.db.inbox).map, 1437)
 	_G.SLASH_LATEWAY1 = nil
 end)
 
-test("with no /way at all, Wayward provides one", function()
+test("with no /way at all, Waylog provides one", function()
 	local W = fresh()
-	eq(SlashCmdList.WAYWARDWAY, nil)
+	eq(SlashCmdList.WAYLOGWAY, nil)
 	W.advance(3)
-	eq(_G.SLASH_WAYWARDWAY1, "/way")
+	eq(_G.SLASH_WAYLOGWAY1, "/way")
 	settle(W)
-	W.slash("WAYWARDWAY", "Duskwood 73 44 Darkshire")
+	W.slash("WAYLOGWAY", "Duskwood 73 44 Darkshire")
 	eq(W.userWaypoint.uiMapID, 1431)
 	local entry = only(W.db.inbox)
 	eq(entry.source, "way")
 	eq(entry.title, "Darkshire")
 	eq(entry.count, 1)
-	W.slash("WAYWARDWAY", "Nowhere 1 2")
+	W.slash("WAYLOGWAY", "Nowhere 1 2")
 	assert(printedMatch(W, "No zone called"))
-	W.slash("WAYWARDWAY", "")
+	W.slash("WAYLOGWAY", "")
 	assert(printedMatch(W, "Use /way %[zone%]"))
 	W.ns.SlashCommand("status")
-	assert(printedMatch(W, "Wayward's own /way"))
-	_G.SLASH_WAYWARDWAY1 = nil
+	assert(printedMatch(W, "Waylog's own /way"))
+	_G.SLASH_WAYLOGWAY1 = nil
 end)
 
-test("a TomTom stand-in's waypoints count as other addons', not Wayward's own", function()
+test("a TomTom stand-in's waypoints count as other addons', not Waylog's own", function()
 	local W = fresh()
 	local added = {}
 	_G.TomTom = { isWaypointTrackerBridge = true, AddWaypoint = function(_, map, x, y, o) added[#added + 1] = o end }
@@ -412,7 +412,7 @@ test("a TomTom stand-in's waypoints count as other addons', not Wayward's own", 
 	TomTom:AddWaypoint(1429, 0.2, 0.2, { title = "Guide", from = "SomeGuide" })
 	eq(only(W.db.inbox).source, "addon")
 	W.ns.Go({ map = 1429, x = 0.3, y = 0.3, zone = "Elwynn Forest" })
-	eq(added[#added].from, "Wayward")
+	eq(added[#added].from, "Waylog")
 	eq(count(W.db.inbox), 1)
 	_G.TomTom = nil
 end)
@@ -432,7 +432,7 @@ end)
 test("a /way that also drops a map pin is one waypoint from /way", function()
 	local W = fresh({ wayAddon = true })
 	settle(W)
-	-- The /way addon sets a Blizzard pin before Wayward's hook runs.
+	-- The /way addon sets a Blizzard pin before Waylog's hook runs.
 	SlashCmdList.OTHERWAY = (function(hooked)
 		return function(msg)
 			C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(1431, 0.73, 0.44))
@@ -451,29 +451,29 @@ end)
 
 print("Saving")
 
-test("/ww saves to the book and sets the waypoint", function()
+test("/wl saves to the book and sets the waypoint", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	W.ns.SlashCommand("Elwynn Forest 42.1 65.3 Goldshire inn")
 	local entry = only(W.db.book)
 	eq(entry.title, "Goldshire inn")
-	eq(entry.source, "ww")
+	eq(entry.source, "wl")
 	assert(entry.savedAt)
 	eq(#W.tomtomAdded, 1)
 	eq(W.tomtomAdded[1].title, "Goldshire inn")
 	assert(printedMatch(W, "Saved Goldshire inn %(Elwynn Forest 42.1, 65.3%) to your book"))
 end)
 
-test("/ww without setting the waypoint", function()
+test("/wl without setting the waypoint", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
-	W.db.wwSetsWaypoint = false
+	W.db.wlSetsWaypoint = false
 	W.ns.SlashCommand("42 65")
 	eq(count(W.db.book), 1)
 	eq(#W.tomtomAdded, 0)
 end)
 
-test("/ww moves a caught waypoint into the book", function()
+test("/wl moves a caught waypoint into the book", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	W.tomtomWay(1429, 0.421, 0.653)
@@ -484,7 +484,7 @@ test("/ww moves a caught waypoint into the book", function()
 	eq(entry.source, "way")
 end)
 
-test("/ww errors explain themselves", function()
+test("/wl errors explain themselves", function()
 	local W = fresh({ tomtom = true })
 	W.ns.SlashCommand("Nowhere 1 2")
 	assert(printedMatch(W, "No zone called"))
@@ -493,7 +493,7 @@ test("/ww errors explain themselves", function()
 	eq(count(W.db.book), 0)
 end)
 
-test("/ww hands TomTom's subcommands to TomTom", function()
+test("/wl hands TomTom's subcommands to TomTom", function()
 	local W = fresh({ tomtom = true })
 	W.ns.SlashCommand("reset all")
 	eq(W.wayAddonGot[1], "reset all")
@@ -502,7 +502,7 @@ test("/ww hands TomTom's subcommands to TomTom", function()
 	assert(printedMatch(W, "needs TomTom"))
 end)
 
-test("/ww here saves where you stand", function()
+test("/wl here saves where you stand", function()
 	local W = fresh({ tomtom = true })
 	W.ns.SlashCommand("here Fishing spot")
 	local entry = only(W.db.book)
@@ -520,7 +520,7 @@ test("without TomTom, waypoints use Blizzard's map pin", function()
 	W.ns.SlashCommand("Elwynn 42 65 Inn")
 	eq(W.userWaypoint.uiMapID, 1429)
 	eq(W.superTracked, true)
-	eq(count(W.db.inbox), 0) -- Wayward's own pin isn't caught.
+	eq(count(W.db.inbox), 0) -- Waylog's own pin isn't caught.
 	local ok, reason = W.ns.Go({ map = 1414, x = 0.5, y = 0.5 })
 	eq(ok, false)
 	assert(reason:find("TomTom"))
@@ -651,7 +651,7 @@ test("nearby spots merge without world positions too", function()
 	eq(count(W.db.inbox), 1)
 end)
 
-test("a spot near a saved one stays out of the inbox, and /ww updates it", function()
+test("a spot near a saved one stays out of the inbox, and /wl updates it", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	W.ns.SlashCommand("Elwynn 42.1 65.3 Inn")
@@ -978,7 +978,7 @@ test("export writes /way lines by zone and name, and they import back", function
 	eq(W2.ns.Import(text, { book = true }).added, 3)
 end)
 
-test("a Wayward string carries names, notes, tags and icons", function()
+test("a Waylog string carries names, notes, tags and icons", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	W.ns.SlashCommand("Elwynn 42.1 65.3 Goldshire inn")
@@ -990,7 +990,7 @@ test("a Wayward string carries names, notes, tags and icons", function()
 	local list = {}
 	for _, entry in pairs(W.db.book) do list[#list + 1] = entry end
 	local text = W.ns.ExportString(list)
-	assert(text:find("^!WW1![%w%+/=]+$"), text)
+	assert(text:find("^!WL1![%w%+/=]+$"), text)
 
 	local W2 = fresh({ tomtom = true })
 	settle(W2)
@@ -1009,17 +1009,17 @@ test("a Wayward string carries names, notes, tags and icons", function()
 	eq(W2.db.book[W2.ns.Key(1431, 0.73, 0.44)].title, nil)
 end)
 
-test("every length of Wayward string survives the trip", function()
+test("every length of Waylog string survives the trip", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	for n = 1, 5 do
 		local entry = { map = 1429, x = 0.5, y = 0.5, title = ("x"):rep(n), key = "k" }
-		local points = W.ns.ReadWaywardString(1, W.ns.ExportString({ entry }):match("^!WW1!(.*)$"))
+		local points = W.ns.ReadWaylogString(1, W.ns.ExportString({ entry }):match("^!WL1!(.*)$"))
 		eq(points[1].title, entry.title)
 	end
 end)
 
-test("importing a Wayward string fills in, never overwrites", function()
+test("importing a Waylog string fills in, never overwrites", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	W.ns.SlashCommand("Elwynn 42.1 65.3 Goldshire inn")
@@ -1053,8 +1053,8 @@ test("broken, newer and mixed pastes", function()
 	local good = W.ns.ExportString({ { map = 1429, x = 0.1, y = 0.1, key = "k", title = "A" } })
 	local r = W.ns.Import(table.concat({
 		good:sub(1, #good - 3), -- Cut short.
-		"!WW9!AAAA",
-		"!WW1!$$$$",
+		"!WL9!AAAA",
+		"!WL1!$$$$",
 		good,
 		"/way Westfall 56 47 Hill",
 	}, "\n"))
@@ -1062,20 +1062,20 @@ test("broken, newer and mixed pastes", function()
 	eq(#r.failed, 3)
 	eq(r.failed[1].line, 1)
 	assert(r.failed[1].reason:find("Copy all of it"), r.failed[1].reason)
-	assert(r.failed[2].reason:find("newer Wayward"))
+	assert(r.failed[2].reason:find("newer Waylog"))
 	eq(r.failed[3].line, 3)
 	-- An icon this version doesn't know is dropped, not kept.
 	local odd = W.ns.ExportString({ { map = 1429, x = 0.3, y = 0.3, key = "k", icon = "dragon" } })
-	eq(W.ns.ReadWaywardString(1, odd:match("^!WW1!(.*)$"))[1].icon, nil)
+	eq(W.ns.ReadWaylogString(1, odd:match("^!WL1!(.*)$"))[1].icon, nil)
 end)
 
-test("/ww import with a string imports it straight away", function()
+test("/wl import with a string imports it straight away", function()
 	local W = fresh({ tomtom = true })
 	settle(W)
 	local text = W.ns.ExportString({ { map = 1436, x = 0.5, y = 0.5, key = "k", title = "Hill", note = "N" } })
 	W.ns.SlashCommand("import " .. text)
 	eq(W.db.book[W.ns.Key(1436, 0.5, 0.5)].note, "N")
-	assert(printedMatch(W, "Imported into your book: 1 new%. /ww undo takes it back%."))
+	assert(printedMatch(W, "Imported into your book: 1 new%. /wl undo takes it back%."))
 	W.ns.SlashCommand("import /way Duskwood 73 44 Darkshire")
 	eq(only(W.db.inbox).title, "Darkshire")
 	assert(printedMatch(W, "Imported into your inbox: 1 new"))
@@ -1087,7 +1087,7 @@ test("/ww import with a string imports it straight away", function()
 	assert(printedMatch(W, "chat box stops at 255 characters"))
 end)
 
-test("/ww export and import open the dialog", function()
+test("/wl export and import open the dialog", function()
 	local W = fresh()
 	local opened
 	W.ns.OpenExport = function(list) opened = #list end

@@ -1,5 +1,5 @@
 <Bindings>
-	<Binding name="WAYWARD_TOGGLE" header="WAYWARD" category="ADDONS">
-		Wayward_Toggle()
+	<Binding name="WAYLOG_TOGGLE" header="WAYLOG" category="ADDONS">
+		Waylog_Toggle()
 	</Binding>
 </Bindings>

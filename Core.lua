@@ -1,4 +1,4 @@
--- Wayward: catches the waypoints you set with /way into an inbox, so saving
+-- Waylog: catches the waypoints you set with /way into an inbox, so saving
 -- them to a waypoint book is one click instead of typing them in again.
 
 local ADDON_NAME, ns = ...
@@ -20,12 +20,12 @@ local DEFAULTS = {
 	inboxLimit = 300,
 	inboxMaxDays = 0, -- Clear inbox waypoints not set again in this many days. 0 keeps them.
 	announce = false, -- Print a chat line for each new inbox waypoint.
-	-- /ww
-	wwSetsWaypoint = true,
+	-- /wl
+	wlSetsWaypoint = true,
 	-- World map
 	mapPins = true, -- Show the book on the world map.
 	mapInboxPins = false, -- Show the inbox on the world map.
-	mapButton = true, -- A Wayward button on the world map.
+	mapButton = true, -- A Waylog button on the world map.
 	-- Window
 	tooltips = true,
 	tab = "inbox",
@@ -40,7 +40,7 @@ function ns.OnLoad(fn) loadCallbacks[#loadCallbacks + 1] = fn end
 function ns.OnLogin(fn) loginCallbacks[#loginCallbacks + 1] = fn end
 
 function ns.Print(message)
-	print("|c" .. ns.COLOR .. "Wayward|r " .. message)
+	print("|c" .. ns.COLOR .. "Waylog|r " .. message)
 end
 
 function ns.Version()
@@ -98,8 +98,8 @@ frame:SetScript("OnEvent", function(self, event, name)
 	if event == "ADDON_LOADED" then
 		if name ~= ADDON_NAME then return end
 		self:UnregisterEvent("ADDON_LOADED")
-		WaywardDB = ns.Migrate(WaywardDB or {})
-		ns.db = WaywardDB
+		WaylogDB = ns.Migrate(WaylogDB or {})
+		ns.db = WaylogDB
 		for _, fn in ipairs(loadCallbacks) do fn() end
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
@@ -134,18 +134,18 @@ end
 
 local function printHelp()
 	ns.Print("Commands:")
-	print("  /ww - open or close Wayward")
-	print("  /ww [zone] x y [title] - set a waypoint like /way and save it to your book")
-	print("  /ww here [title] - save where you're standing")
-	print("  /ww inbox | book - open a tab")
-	print("  /ww import [string] - import a Wayward string or /way lines (no string opens a window to paste into)")
-	print("  /ww export - copy your book as a Wayward string, with notes, tags and icons")
-	print("  /ww undo - undo the last dismiss, delete, save or import")
-	print("  /ww options | status | help")
+	print("  /wl - open or close Waylog")
+	print("  /wl [zone] x y [title] - set a waypoint like /way and save it to your book")
+	print("  /wl here [title] - save where you're standing")
+	print("  /wl inbox | book - open a tab")
+	print("  /wl import [string] - import a Waylog string or /way lines (no string opens a window to paste into)")
+	print("  /wl export - copy your book as a Waylog string, with notes, tags and icons")
+	print("  /wl undo - undo the last dismiss, delete, save or import")
+	print("  /wl options | status | help")
 end
 
 -- Addon compartment (the addons button by the minimap).
-function Wayward_OnCompartmentClick(_, mouseButton)
+function Waylog_OnCompartmentClick(_, mouseButton)
 	if mouseButton == "RightButton" then
 		ns.OpenOptions()
 	else
@@ -153,21 +153,21 @@ function Wayward_OnCompartmentClick(_, mouseButton)
 	end
 end
 
-function Wayward_OnCompartmentEnter(_, button)
+function Waylog_OnCompartmentEnter(_, button)
 	GameTooltip:SetOwner(button, "ANCHOR_LEFT")
-	GameTooltip:SetText("Wayward")
+	GameTooltip:SetText("Waylog")
 	local inbox = count(ns.db.inbox)
 	GameTooltip:AddLine(("%d in your inbox, %d in your book"):format(inbox, count(ns.db.book)), 1, 1, 1)
-	GameTooltip:AddDoubleLine("Left-click", "Open Wayward", 1, 0.82, 0, 1, 1, 1)
+	GameTooltip:AddDoubleLine("Left-click", "Open Waylog", 1, 0.82, 0, 1, 1, 1)
 	GameTooltip:AddDoubleLine("Right-click", "Options", 1, 0.82, 0, 1, 1, 1)
 	GameTooltip:Show()
 end
 
-function Wayward_OnCompartmentLeave()
+function Waylog_OnCompartmentLeave()
 	GameTooltip:Hide()
 end
 
--- /way subcommands that belong to TomTom; /ww hands them over so it can
+-- /way subcommands that belong to TomTom; /wl hands them over so it can
 -- stand in for /way.
 local WAY_SUBCOMMANDS = { list = true, ["local"] = true, arrow = true, block = true, reset = true }
 
@@ -193,9 +193,9 @@ function ns.SlashCommand(input)
 		if rest == "" then
 			ns.OpenImport()
 		else
-			-- A Wayward string is a saved book, so it goes to the book;
+			-- A Waylog string is a saved book, so it goes to the book;
 			-- /way lines go to the inbox like any other /way.
-			local book = rest:find("!WW%d+!") ~= nil
+			local book = rest:find("!WL%d+!") ~= nil
 			ns.ReportImport(ns.Import(rest, { book = book }), book, #input >= 250)
 		end
 	elseif word == "export" then
@@ -220,14 +220,14 @@ function ns.SlashCommand(input)
 		if way then
 			way(input)
 		else
-			ns.Print(("/ww %s needs TomTom."):format(word))
+			ns.Print(("/wl %s needs TomTom."):format(word))
 		end
 	else
 		local result = ns.Parse(input)
 		if result.kind == "point" then
-			local entry = ns.SaveToBook(result, "ww")
+			local entry = ns.SaveToBook(result, "wl")
 			ns.Print(("Saved %s to your book."):format(ns.Describe(entry)))
-			if ns.db.wwSetsWaypoint then
+			if ns.db.wlSetsWaypoint then
 				local ok, reason = ns.Go(entry)
 				if not ok then ns.Print(reason) end
 			end
@@ -237,6 +237,6 @@ function ns.SlashCommand(input)
 	end
 end
 
-SLASH_WAYWARD1 = "/ww"
-SLASH_WAYWARD2 = "/wayward"
-SlashCmdList.WAYWARD = function(input) ns.SlashCommand(input) end
+SLASH_WAYLOG1 = "/wl"
+SLASH_WAYLOG2 = "/waylog"
+SlashCmdList.WAYLOG = function(input) ns.SlashCommand(input) end

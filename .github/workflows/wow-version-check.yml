@@ -32,7 +32,7 @@ jobs:
           fi
           IFS=. read -r major minor patch build <<< "$version"
           live=$((major * 10000 + minor * 100 + patch))
-          toc=$(sed -n 's/^## Interface: *\([0-9]*\).*/\1/p' Wayward.toc | tr -d '\r')
+          toc=$(sed -n 's/^## Interface: *\([0-9]*\).*/\1/p' Waylog.toc | tr -d '\r')
           echo "Live: $version (Interface $live). TOC: Interface $toc."
           if [ "$live" = "$toc" ]; then
             echo "Up to date."
@@ -47,11 +47,11 @@ jobs:
           fi
 
           gh issue create --title "$title" --body "$(cat <<EOF
-          WoW Forever **$version** is live. Wayward's TOC still says \`## Interface: $toc\`.
+          WoW Forever **$version** is live. Waylog's TOC still says \`## Interface: $toc\`.
 
           - [ ] Check what changed in Blizzard's UI code: https://github.com/Gethe/wow-ui-source
           - [ ] Log in with BugSack on, run through docs/TESTING.md with and without TomTom
-          - [ ] Update \`## Interface\` in Wayward.toc to \`$live\`
+          - [ ] Update \`## Interface\` in Waylog.toc to \`$live\`
           - [ ] Add a CHANGELOG entry, then tag a release
 
           Opened automatically by the WoW version check workflow.

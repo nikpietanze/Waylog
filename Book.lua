@@ -9,7 +9,7 @@ ns.SOURCES = {
 	{ key = "wayb", label = "/wayb" },
 	{ key = "pin", label = "Map pins" },
 	{ key = "addon", label = "Other addons" },
-	{ key = "ww", label = "/ww" },
+	{ key = "wl", label = "/wl" },
 	{ key = "here", label = "Your location" },
 	{ key = "import", label = "Imported" },
 }
@@ -17,7 +17,7 @@ local SOURCE_LABEL = {}
 for _, source in ipairs(ns.SOURCES) do SOURCE_LABEL[source.key] = source.label end
 
 -- When the same spot arrives from two places, keep the more telling source.
-local RANK = { way = 7, ww = 6, here = 5, wayb = 4, import = 3, pin = 2, addon = 1 }
+local RANK = { way = 7, wl = 6, here = 5, wayb = 4, import = 3, pin = 2, addon = 1 }
 
 -- Icons a book entry can wear in the list and on the world map.
 ns.ICONS = {
@@ -47,7 +47,7 @@ end
 
 local DISMISSED_LIMIT = 1000
 local UNDO_LIMIT = 20
--- One /way can reach Wayward twice, for example from the /way command and
+-- One /way can reach Waylog twice, for example from the /way command and
 -- the map pin it drops. Arrivals this close together count once.
 local ECHO_SECONDS = 2
 -- Waypoints this close together are the same spot when merging is on.
@@ -75,7 +75,7 @@ ns.SORTS = {
 ns.ALL = "*"
 ns.HERE = "@here"
 
--- While TomTom restores its saved waypoints at login, Wayward is "quiet":
+-- While TomTom restores its saved waypoints at login, Waylog is "quiet":
 -- restored waypoints it hasn't seen before still land in the inbox, but
 -- dismissed ones stay dismissed and nothing counts as newly set.
 ns.quiet = false
@@ -341,7 +341,7 @@ function ns.Capture(point, source)
 	if not ns.quiet then
 		db.unseen = (db.unseen or 0) + 1
 		if db.announce and source ~= "import" then
-			ns.Print(("Caught %s. /ww to save it."):format(ns.Describe(entry)))
+			ns.Print(("Caught %s. /wl to save it."):format(ns.Describe(entry)))
 		end
 	end
 	ns.Changed()
@@ -858,9 +858,9 @@ end
 
 -- Import and export
 
-local COMMANDS = { way = true, tway = true, ww = true, wayward = true }
+local COMMANDS = { way = true, tway = true, wl = true, waylog = true }
 
--- Wayward strings: "!WW1!" and base64 text holding every field of a list of
+-- Waylog strings: "!WL1!" and base64 text holding every field of a list of
 -- waypoints (name, note, tags, icon), so a book can be backed up or shared
 -- whole. /way lines only carry the spot and the name.
 
@@ -911,11 +911,11 @@ local function unescape(text)
 	return text ~= "" and text or nil
 end
 
-local WAYWARD_VERSION = 1
+local WAYLOG_VERSION = 1
 
--- Entries as one Wayward string.
+-- Entries as one Waylog string.
 function ns.ExportString(entries)
-	local rows = { "Wayward\t" .. WAYWARD_VERSION }
+	local rows = { "Waylog\t" .. WAYLOG_VERSION }
 	for _, entry in ipairs(entries) do
 		rows[#rows + 1] = table.concat({
 			entry.map,
@@ -927,17 +927,17 @@ function ns.ExportString(entries)
 			escape(entry.icon),
 		}, "\t")
 	end
-	return "!WW" .. WAYWARD_VERSION .. "!" .. encode64(table.concat(rows, "\n"))
+	return "!WL" .. WAYLOG_VERSION .. "!" .. encode64(table.concat(rows, "\n"))
 end
 
--- The points in a Wayward string, or nil and why not.
-function ns.ReadWaywardString(version, data)
-	if version ~= WAYWARD_VERSION then
-		return nil, "Made by a newer Wayward. Update Wayward to import it."
+-- The points in a Waylog string, or nil and why not.
+function ns.ReadWaylogString(version, data)
+	if version ~= WAYLOG_VERSION then
+		return nil, "Made by a newer Waylog. Update Waylog to import it."
 	end
 	local text = decode64(data or "")
-	if not text or not text:find("^Wayward\t") then
-		return nil, "Not a complete Wayward string. Copy all of it, from !WW to the end."
+	if not text or not text:find("^Waylog\t") then
+		return nil, "Not a complete Waylog string. Copy all of it, from !WL to the end."
 	end
 	local points = {}
 	local first = true
@@ -967,7 +967,7 @@ function ns.ReadWaywardString(version, data)
 	return points
 end
 
--- Fills in what an imported Wayward point carries, without overwriting.
+-- Fills in what an imported Waylog point carries, without overwriting.
 local function fillFrom(entry, point)
 	if point.note and not entry.note then entry.note = point.note end
 	if point.icon and not entry.icon then entry.icon = point.icon end
@@ -975,8 +975,8 @@ local function fillFrom(entry, point)
 end
 
 -- Splits pasted text into the /way inputs it holds: one per /way command,
--- or the whole line when it has none, plus any Wayward strings. Returns
--- { line, text } pairs, or { line, wayward, version } for Wayward strings.
+-- or the whole line when it has none, plus any Waylog strings. Returns
+-- { line, text } pairs, or { line, waylog, version } for Waylog strings.
 function ns.SplitWayLines(text)
 	local out = {}
 	local n = 0
@@ -984,8 +984,8 @@ function ns.SplitWayLines(text)
 		n = n + 1
 		line = strtrim((line:gsub("\r", "")))
 		local strings
-		line, strings = line:gsub("!WW(%d+)!([%w%+/=]*)", function(version, data)
-			out[#out + 1] = { line = n, wayward = data, version = tonumber(version) }
+		line, strings = line:gsub("!WL(%d+)!([%w%+/=]*)", function(version, data)
+			out[#out + 1] = { line = n, waylog = data, version = tonumber(version) }
 			return " "
 		end)
 		line = strtrim(line)
@@ -996,7 +996,7 @@ function ns.SplitWayLines(text)
 					starts[#starts + 1] = { start = start, after = after }
 				end
 			end
-			-- Words around a Wayward string ("here's my book: ...") aren't
+			-- Words around a Waylog string ("here's my book: ...") aren't
 			-- a waypoint; a /way command next to one still is.
 			if #starts == 0 then
 				if strings == 0 then out[#out + 1] = { line = n, text = line } end
@@ -1012,9 +1012,9 @@ function ns.SplitWayLines(text)
 	return out
 end
 
--- Imports pasted /way lines and Wayward strings into the inbox, or the book
+-- Imports pasted /way lines and Waylog strings into the inbox, or the book
 -- when opts.book is set (with opts.tags added). A /way line without a zone
--- uses the zone of the line above it. Notes, tags and icons from a Wayward
+-- uses the zone of the line above it. Notes, tags and icons from a Waylog
 -- string fill in what an entry doesn't have; they never overwrite.
 -- Returns { added, updated, failed = { { line, text, reason } } } and
 -- pushes one undo.
@@ -1025,13 +1025,13 @@ function ns.Import(text, opts)
 	local points = {}
 	local lastMap
 	for _, part in ipairs(ns.SplitWayLines(text)) do
-		local parsed = part.wayward and { kind = "wayward" } or ns.Parse(part.text, lastMap)
-		if parsed.kind == "wayward" then
-			local list, reason = ns.ReadWaywardString(part.version, part.wayward)
+		local parsed = part.waylog and { kind = "waylog" } or ns.Parse(part.text, lastMap)
+		if parsed.kind == "waylog" then
+			local list, reason = ns.ReadWaylogString(part.version, part.waylog)
 			if list then
 				for _, point in ipairs(list) do points[#points + 1] = point end
 			else
-				result.failed[#result.failed + 1] = { line = part.line, text = "!WW" .. part.version .. "!...", reason = reason }
+				result.failed[#result.failed + 1] = { line = part.line, text = "!WL" .. part.version .. "!...", reason = reason }
 			end
 		elseif parsed.kind == "point" then
 			if parsed.zoneGiven then lastMap = parsed.map end
@@ -1092,12 +1092,12 @@ end
 
 -- Prints how an import went, with each line that didn't work.
 function ns.ReportImport(r, book, typedInChat)
-	ns.Print(ns.ImportSummary(r, book) .. ((r.added + r.updated) > 0 and " /ww undo takes it back." or ""))
+	ns.Print(ns.ImportSummary(r, book) .. ((r.added + r.updated) > 0 and " /wl undo takes it back." or ""))
 	for _, failure in ipairs(r.failed) do
 		print(("  line %d, \"%s\": %s"):format(failure.line, failure.text, failure.reason))
 	end
 	if typedInChat and #r.failed > 0 then
-		ns.Print("The chat box stops at 255 characters. For a longer string, type /ww import on its own "
+		ns.Print("The chat box stops at 255 characters. For a longer string, type /wl import on its own "
 			.. "and paste it into the window.")
 	end
 end

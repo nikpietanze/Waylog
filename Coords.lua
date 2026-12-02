@@ -138,7 +138,7 @@ function ns.ResolveZone(text)
 end
 
 -- Turns the separators people type into plain "x y". TomTom reads
--- "12.3 45.6", "12,3 45,6" and "12.3, 45.6"; Wayward also reads "12.3,45.6".
+-- "12.3 45.6", "12,3 45,6" and "12.3, 45.6"; Waylog also reads "12.3,45.6".
 local function normalize(text)
 	text = text:gsub("(%d%.%d+),%s*(%d)", "%1 %2")
 	text = text:gsub("(%d)[%.,] (%d)", "%1 %2")
@@ -208,7 +208,7 @@ function ns.Parse(input, defaultMap)
 end
 
 local REASONS = {
-	usage = "Use /ww [zone] x y [title], like /ww Elwynn Forest 42.1 65.3 Goldshire inn.",
+	usage = "Use /wl [zone] x y [title], like /wl Elwynn Forest 42.1 65.3 Goldshire inn.",
 	nozone = "Name a zone, or leave it out to use the zone you're in.",
 	notfound = "No zone called \"%s\".",
 	toomany = "\"%s\" matches too many zones. Be more specific.",

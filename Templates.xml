@@ -4,10 +4,10 @@
 	template, so waypoint rows and zone headers each need their own name.
 	Their children are built in UI.lua the first time a frame is used.
 	-->
-	<Button name="WaywardRowTemplate" virtual="true">
+	<Button name="WaylogRowTemplate" virtual="true">
 		<Size y="40"/>
 	</Button>
-	<Button name="WaywardHeaderTemplate" virtual="true">
+	<Button name="WaylogHeaderTemplate" virtual="true">
 		<Size y="26"/>
 	</Button>
 </Ui>
